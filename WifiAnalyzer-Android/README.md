@@ -2,6 +2,10 @@
 
 Suite Android nativa para estudiar redes Wi-Fi próximas y diagnosticar una conexión. **Sin cuenta, telemetría ni rastreadores.** Código independiente de aplicaciones comerciales.
 
+## NetScope 4.2 — interfaz grafito
+
+Rediseño de las nueve actividades: fondo oscuro, tarjetas con borde fino, acentos azul/cian, estados verde y ámbar, gráficos adaptados y navegación inferior fija con iconos vectoriales. El panel principal se desplaza completo. Se mantienen los diagnósticos, permisos y datos originales; no se añaden métricas simuladas. El mapa de cobertura conserva los colores RSSI y el plano importado.
+
 ## Funciones implementadas en v4.1
 
 - Exploración pasiva de redes: SSID, BSSID, RSSI, canal, banda, seguridad, ancho y estándar.
@@ -14,7 +18,7 @@ Suite Android nativa para estudiar redes Wi-Fi próximas y diagnosticar una cone
 - Exportación CSV de redes, CSV de historial, JSON de redes y JSON con SSID/BSSID anonimizados.
 - Búsqueda por SSID/BSSID/seguridad; favoritos locales y filtro de favoritos.
 - Escaneo automático opcional, con posibilidad de pausar y seguir explorando manualmente.
-- Interfaz técnica blanca/azul con navegación inferior protegida de las barras Android. Android 8.0+.
+- Interfaz técnica oscura de grafito y azul con navegación inferior protegida de las barras Android. Android 8.0+.
 
 ## Gráficas Wi-Fi con identificación inequívoca (v3.3)
 
@@ -170,5 +174,5 @@ python3 scripts/update_oui.py
 gradle --no-daemon testDebugUnitTest assembleDebug
 ```
 
-GitHub Actions ejecuta los tests y publica el APK de depuración en `WifiAnalyzer-Android/NetScope_v4.1.apk` al finalizar correctamente. El APK debug es instalable, pero no está firmado para distribución Play Store; la firma de publicación requiere una clave propia.
+GitHub Actions ejecuta los tests y publica el APK de depuración en `WifiAnalyzer-Android/NetScope_v4.2.apk` al finalizar correctamente. El APK debug es instalable, pero no está firmado para distribución Play Store; la firma de publicación requiere una clave propia.
 \n**Instalación de APK debug:** GitHub Actions puede generar firmas de depuración diferentes entre ejecuciones. Si Android indica conflicto de firma al actualizar, desinstala antes la versión antigua (se borrarán sus preferencias locales). Para actualizaciones permanentes sin perder datos, hay que configurar una clave de firma estable y privada.\n

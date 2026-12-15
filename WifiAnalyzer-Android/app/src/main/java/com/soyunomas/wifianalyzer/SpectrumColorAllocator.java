@@ -17,9 +17,9 @@ import java.util.Set;
  */
 public final class SpectrumColorAllocator {
     private static final int[] STARTER={
-        0xFF456CFF,0xFF168E9E,0xFFC97B32,0xFF8C60D9,
-        0xFF167D5B,0xFFD35683,0xFF4D8DC4,0xFF9A7426,
-        0xFF984B6B,0xFF218A74,0xFF6877C0,0xFFBD6652
+        0xFF6195FF,0xFF39CFDF,0xFFFFB45E,0xFFC49AFF,
+        0xFF43D6A0,0xFFF78DB3,0xFF7DC0FF,0xFFFFD166,
+        0xFFE3A0D1,0xFF6CE7D1,0xFF9CA9FF,0xFFF39179
     };
 
     public static final class Style {
@@ -69,7 +69,7 @@ public final class SpectrumColorAllocator {
         // Golden-angle spacing avoids clusters as a user encounters additional APs.
         double hue=(ordinal-STARTER.length)*137.50776405003785+25+retry*47.63;
         double saturation=0.65+0.09*(ordinal%3);
-        double value=0.74+0.08*((ordinal/3)%3);
+        double value=0.84+0.07*((ordinal/3)%3);
         return hsv(hue,saturation,value);
     }
 

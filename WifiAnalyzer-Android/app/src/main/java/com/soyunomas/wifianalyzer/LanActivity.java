@@ -29,9 +29,9 @@ import java.util.List;
  * Distinct original UI; results are rendered incrementally as they're detected.
  */
 public final class LanActivity extends Activity {
-    private static final int BLUE=0xFF456CFF, WHITE=0xFFFFFFFF, BG=0xFFF6F8FC,
-            TEXT=0xFF172235, MUTED=0xFF66778D, TEAL=0xFF3659C9, GREEN=0xFF238A70,
-            BORDER=0xFFE6ECF2, ORANGE=0xFFAF6400;
+    private static final int BLUE=UiPalette.BLUE, WHITE=UiPalette.SURFACE, BG=UiPalette.BG,
+            TEXT=UiPalette.TEXT, MUTED=UiPalette.MUTED, TEAL=UiPalette.CYAN, GREEN=UiPalette.GREEN,
+            BORDER=UiPalette.BORDER, ORANGE=UiPalette.AMBER;
     private final Handler ui=new Handler(Looper.getMainLooper());
     private final List<LanScanner.Device> devices=new ArrayList<>();
     private OuiDatabase oui;
@@ -48,9 +48,9 @@ public final class LanActivity extends Activity {
 
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
-        getWindow().setStatusBarColor(BLUE);
+        getWindow().setStatusBarColor(BG);
         getWindow().setNavigationBarColor(WHITE);
-        if(Build.VERSION.SDK_INT>=26)getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        if(Build.VERSION.SDK_INT>=26)getWindow().getDecorView().setSystemUiVisibility(0);
         try{plan=LanScanner.plan(this);}catch(Exception ignored){}
         build();
         new Thread(()->{
@@ -95,13 +95,13 @@ public final class LanActivity extends Activity {
         root.requestApplyInsets();
 
         LinearLayout header=row();
-        header.setBackgroundColor(BLUE);
+        header.setBackgroundColor(BG);
         header.setPadding(dp(15),dp(10),dp(15),dp(10));
         Button back=headerButton("‹");
         back.setContentDescription("Volver");
         back.setOnClickListener(v->finish());
         header.addView(back,new LinearLayout.LayoutParams(dp(47),dp(50)));
-        TextView title=text("NetScope · Dispositivos",22,WHITE,true);
+        TextView title=text("NetScope · Dispositivos",20,TEXT,true);
         title.setGravity(Gravity.CENTER);
         header.addView(title,new LinearLayout.LayoutParams(0,dp(50),1));
         Button refresh=headerButton("↻");
@@ -111,7 +111,7 @@ public final class LanActivity extends Activity {
         root.addView(header);
 
         LinearLayout network=column();
-        network.setBackgroundColor(WHITE);
+        network.setBackground(UiPalette.card(this,WHITE,10));
         network.setPadding(dp(17),dp(14),dp(17),dp(12));
         LinearLayout netRow=row();
         TextView wifi=text("◉",31,BLUE,true);
@@ -123,7 +123,9 @@ public final class LanActivity extends Activity {
                 (plan.gateway.isEmpty()?"":" · Router: "+plan.gateway)),12,MUTED,false));
         netRow.addView(netInfo,new LinearLayout.LayoutParams(0,-2,1));
         network.addView(netRow);
-        root.addView(network);
+        LinearLayout.LayoutParams networkParams=new LinearLayout.LayoutParams(-1,-2);
+        networkParams.setMargins(dp(12),dp(4),dp(12),dp(8));
+        root.addView(network,networkParams);
         View divider=new View(this);divider.setBackgroundColor(BORDER);
         root.addView(divider,new LinearLayout.LayoutParams(-1,dp(1)));
 
@@ -148,13 +150,14 @@ public final class LanActivity extends Activity {
 
         ScrollView scroll=new ScrollView(this);
         scroll.setFillViewport(true);
+        scroll.setPadding(dp(12),0,dp(12),dp(8));
         list=column();
-        list.setBackgroundColor(WHITE);
+        list.setBackground(UiPalette.card(this,WHITE,10));
         scroll.addView(list);
         root.addView(scroll,new LinearLayout.LayoutParams(-1,0,1));
 
         navbar=row();
-        navbar.setBackgroundColor(WHITE);
+        navbar.setBackgroundColor(BG);
         navbar.setPadding(dp(12),dp(6),dp(12),dp(8));
         fastButton=footerButton("◉  Buscar",BLUE);
         fastButton.setOnClickListener(v->start(false));
@@ -263,7 +266,7 @@ public final class LanActivity extends Activity {
             // Dedicated vector-style icons, independent of font glyph availability.
             LinearLayout item=row();
             item.setPadding(dp(15),dp(8),dp(14),dp(8));
-            item.setBackgroundColor(WHITE);
+            item.setBackgroundColor(android.graphics.Color.TRANSPARENT);
             DeviceIconView symbol=new DeviceIconView(this,type);
             item.addView(symbol,new LinearLayout.LayoutParams(dp(54),dp(67)));
             LinearLayout details=column();
@@ -360,15 +363,15 @@ public final class LanActivity extends Activity {
     }
     private Button headerButton(String label){
         Button b=new Button(this);b.setText(label);b.setTextSize(29);
-        b.setTextColor(WHITE);b.setAllCaps(false);
+        b.setTextColor(BLUE);b.setAllCaps(false);
         b.setPadding(0,0,0,0);b.setMinHeight(0);b.setMinimumHeight(0);
-        b.setBackgroundColor(BLUE);return b;
+        b.setBackground(UiPalette.card(this,WHITE,9));return b;
     }
     private Button footerButton(String label,int color){
         Button b=new Button(this);b.setText(label);b.setTextSize(12);
         b.setTextColor(color);b.setAllCaps(false);
         b.setMinHeight(0);b.setMinimumHeight(0);b.setPadding(0,0,0,0);
-        b.setBackgroundColor(WHITE);return b;
+        b.setBackground(UiPalette.card(this,WHITE,8));return b;
     }
     private TextView text(String label,int size,int color,boolean bold){
         TextView t=new TextView(this);

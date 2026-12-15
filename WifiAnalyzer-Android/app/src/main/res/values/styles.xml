@@ -1,13 +1,24 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <style name="AppTheme" parent="android:style/Theme.Material.Light.NoActionBar">
+    <style name="AppTheme" parent="android:style/Theme.Material.NoActionBar">
         <item name="android:fontFamily">sans</item>
-        <item name="android:windowLightStatusBar">true</item>
-        <item name="android:statusBarColor">#F6F8FC</item>
-        <item name="android:navigationBarColor">#F6F8FC</item>
-        <item name="android:windowLightNavigationBar">true</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:statusBarColor">#101215</item>
+        <item name="android:navigationBarColor">#101215</item>
+        <item name="android:windowLightNavigationBar">false</item>
         <item name="android:windowActionModeOverlay">true</item>
-        <item name="android:colorAccent">#456CFF</item>
-        <item name="android:windowBackground">#F6F8FC</item>
+        <item name="android:colorAccent">#6195FF</item>
+        <item name="android:colorButtonNormal">#242830</item>
+        <item name="android:colorBackground">#101215</item>
+        <item name="android:windowBackground">#101215</item>
+        <item name="android:textColorPrimary">#EDF0F4</item>
+        <item name="android:textColorSecondary">#A0A7B2</item>
+        <item name="android:alertDialogTheme">@style/NetScopeDialog</item>
+    </style>
+    <style name="NetScopeDialog" parent="android:style/Theme.Material.Dialog.Alert">
+        <item name="android:colorAccent">#6195FF</item>
+        <item name="android:colorBackgroundFloating">#1B1E24</item>
+        <item name="android:textColorPrimary">#EDF0F4</item>
+        <item name="android:textColorSecondary">#A0A7B2</item>
     </style>
 </resources>

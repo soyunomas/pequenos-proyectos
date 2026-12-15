@@ -24,7 +24,7 @@ import java.util.Locale;
 
 /** Offline manual Wi-Fi survey. Heatmap interpolates only measured phone RSSI values. */
 public final class HeatmapActivity extends Activity {
-    private static final int INK=0xFF172235,BLUE=0xFF456CFF;
+    private static final int INK=UiPalette.TEXT,BLUE=UiPalette.BLUE;
     private static final class Sample{
         final float x,y;final int dbm;
         Sample(float x,float y,int dbm){this.x=x;this.y=y;this.dbm=dbm;}
@@ -39,11 +39,10 @@ public final class HeatmapActivity extends Activity {
     private int radiusLevel=1;
     @Override public void onCreate(Bundle saved){
         super.onCreate(saved);
-        getWindow().setStatusBarColor(0xFFF6F8FC);
-        getWindow().setNavigationBarColor(0xFFF6F8FC);
-        getWindow().getDecorView().setSystemUiVisibility(
-            View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
-        LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(0xFFF6F8FC);
+        getWindow().setStatusBarColor(UiPalette.BG);
+        getWindow().setNavigationBarColor(UiPalette.BG);
+        getWindow().getDecorView().setSystemUiVisibility(0);
+        LinearLayout root=new LinearLayout(this);root.setOrientation(1);root.setBackgroundColor(UiPalette.BG);
         setContentView(root);
         root.setOnApplyWindowInsetsListener((view,insets)->{
             int top,bottom;
@@ -58,7 +57,7 @@ public final class HeatmapActivity extends Activity {
         TextView heading=new TextView(this);
         heading.setText("Mapa de cobertura Wi-Fi");heading.setTextColor(INK);heading.setTextSize(23);
         heading.setPadding(5,6,5,8);root.addView(heading);
-        TextView help=new TextView(this);help.setTextColor(0xFF66778D);help.setTextSize(13);
+        TextView help=new TextView(this);help.setTextColor(UiPalette.MUTED);help.setTextSize(13);
         help.setText("Abre un plano y toca cada lugar donde estés físicamente. "+
             "Solo se colorean zonas próximas a las mediciones; el resto permanece SIN DATOS. "+
             "No es un modelo de propagación radioeléctrica.");
@@ -200,7 +199,7 @@ public final class HeatmapActivity extends Activity {
     private final class Chart extends View{
         private final Paint p=new Paint(3);
         private final RectF area=new RectF();
-        Chart(){super(HeatmapActivity.this);setBackgroundColor(0xFFFFFFFF);}
+        Chart(){super(HeatmapActivity.this);setBackgroundColor(UiPalette.SURFACE);}
         private void bounds(){
             if(floor==null){area.set(0,0,getWidth(),getHeight());return;}
             float scale=Math.min((float)getWidth()/floor.getWidth(),(float)getHeight()/floor.getHeight());
@@ -210,7 +209,7 @@ public final class HeatmapActivity extends Activity {
         @Override protected void onDraw(Canvas canvas){
             super.onDraw(canvas);bounds();
             if(floor==null){
-                p.setTextSize(36);p.setColor(0xFF66778D);
+                p.setTextSize(36);p.setColor(UiPalette.MUTED);
                 canvas.drawText("Selecciona un plano",20,65,p);return;
             }
             p.setColor(0xFFFFFFFF);p.setAlpha(255);
@@ -242,7 +241,9 @@ public final class HeatmapActivity extends Activity {
                 float x=area.left+sample.x*area.width(),y=area.top+sample.y*area.height();
                 p.setColor(0xFFFFFFFF);canvas.drawCircle(x,y,15,p);
                 p.setColor(CoverageSurface.color(sample.dbm));canvas.drawCircle(x,y,11,p);
-                p.setColor(INK);p.setTextSize(15);
+                p.setTextSize(15);p.setColor(0xFF101215);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(3);
+                canvas.drawText(sample.dbm+" dBm",x+17,y,p);
+                p.setStyle(Paint.Style.FILL);p.setColor(0xFFFFFFFF);
                 canvas.drawText(sample.dbm+" dBm",x+17,y,p);
             }
         }

@@ -34,13 +34,12 @@ public final class PeerTestActivity extends Activity {
     private long started;
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
-        getWindow().setStatusBarColor(0xFFF6F8FC);
-        getWindow().setNavigationBarColor(0xFFF6F8FC);
-        getWindow().getDecorView().setSystemUiVisibility(
-            View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        getWindow().setStatusBarColor(UiPalette.BG);
+        getWindow().setNavigationBarColor(UiPalette.BG);
+        getWindow().getDecorView().setSystemUiVisibility(0);
         try{plan=LanScanner.plan(this);}catch(Exception ignored){}
         LinearLayout root=new LinearLayout(this);root.setOrientation(1);
-        root.setBackgroundColor(0xFFF6F8FC);setContentView(root);
+        root.setBackgroundColor(UiPalette.BG);setContentView(root);
         root.setOnApplyWindowInsetsListener((view,insets)->{
             int top,bottom;
             if(Build.VERSION.SDK_INT>=30){
@@ -52,13 +51,13 @@ public final class PeerTestActivity extends Activity {
             view.setPadding(d,top+d,d,bottom+d);return insets;
         });
         TextView heading=new TextView(this);heading.setText("Rendimiento entre móviles");
-        heading.setTextSize(23);heading.setTextColor(0xFF172235);root.addView(heading);
-        TextView help=new TextView(this);help.setTextSize(13);help.setTextColor(0xFF66778D);
+        heading.setTextSize(23);heading.setTextColor(UiPalette.TEXT);root.addView(heading);
+        TextView help=new TextView(this);help.setTextSize(13);help.setTextColor(UiPalette.MUTED);
         help.setText("En el móvil A, inicia el servidor. En el móvil B, escribe su IP Wi-Fi "+
             "y pulsa Cliente. Se miden 4 MiB TCP y 80 datagramas UDP. "+
             "Solo funcionan si la Wi-Fi permite comunicación entre clientes.");
         help.setPadding(0,12,0,10);root.addView(help);
-        status=new TextView(this);status.setTextSize(14);status.setTextColor(0xFF456CFF);
+        status=new TextView(this);status.setTextSize(14);status.setTextColor(UiPalette.BLUE);
         status.setText(plan==null?"Sin Wi-Fi local compatible.":"IP Wi-Fi local: "+plan.ownIp);
         root.addView(status);
         target=new EditText(this);target.setSingleLine(true);target.setTextSize(15);
@@ -70,7 +69,7 @@ public final class PeerTestActivity extends Activity {
         addButton(actions,"Detener",()->stopAll());
         root.addView(actions);
         ScrollView scroll=new ScrollView(this);
-        output=new TextView(this);output.setTextSize(13);output.setTextColor(0xFF172235);
+        output=new TextView(this);output.setTextSize(13);output.setTextColor(UiPalette.TEXT);
         output.setTypeface(android.graphics.Typeface.MONOSPACE);
         output.setTextIsSelectable(true);output.setPadding(0,16,0,10);
         output.setText("Todavía no se ha iniciado ninguna prueba.");
@@ -78,7 +77,7 @@ public final class PeerTestActivity extends Activity {
         root.requestApplyInsets();
     }
     private void addButton(LinearLayout row,String title,Runnable cb){
-        Button b=new Button(this);b.setAllCaps(false);b.setText(title);b.setTextColor(0xFF456CFF);
+        Button b=new Button(this);b.setAllCaps(false);b.setText(title);b.setTextColor(UiPalette.BLUE);
         b.setOnClickListener(v->cb.run());row.addView(b,new LinearLayout.LayoutParams(0,-2,1));
     }
     private void log(String message){

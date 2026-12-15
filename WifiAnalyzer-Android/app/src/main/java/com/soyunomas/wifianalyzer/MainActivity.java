@@ -47,14 +47,14 @@ import java.util.Map;
  * The Android system throttles scan requests; cached results are marked as such.
  */
 public final class MainActivity extends Activity {
-    private static final int BG = 0xFFF6F8FC;
-    private static final int SURFACE = 0xFFFFFFFF;
-    private static final int SURFACE_ALT = 0xFFF0F3FF;
-    private static final int TEXT = 0xFF172235;
-    private static final int MUTED = 0xFF66778D;
-    private static final int ACCENT = 0xFF456CFF;
-    private static final int PURPLE = 0xFF3659C9;
-    private static final int ORANGE = 0xFFAA5B15;
+    private static final int BG = UiPalette.BG;
+    private static final int SURFACE = UiPalette.SURFACE;
+    private static final int SURFACE_ALT = UiPalette.SELECTED;
+    private static final int TEXT = UiPalette.TEXT;
+    private static final int MUTED = UiPalette.MUTED;
+    private static final int ACCENT = UiPalette.BLUE;
+    private static final int PURPLE = UiPalette.CYAN;
+    private static final int ORANGE = UiPalette.AMBER;
     private static final long UPDATE_MS = 15000L;
     private final Handler handler = new Handler(Looper.getMainLooper());
     private final ArrayList<NetworkEntry> networks = new ArrayList<>();
@@ -103,7 +103,7 @@ public final class MainActivity extends Activity {
         super.onCreate(state);
         getWindow().setStatusBarColor(BG);
         getWindow().setNavigationBarColor(BG);
-        getWindow().getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        getWindow().getDecorView().setSystemUiVisibility(0);
         wifi = (WifiManager) getApplicationContext().getSystemService(Context.WIFI_SERVICE);
         oui = new OuiDatabase(this);
         favourites.addAll(getPreferences(MODE_PRIVATE).getStringSet("fav",java.util.Collections.emptySet()));
@@ -310,13 +310,21 @@ public final class MainActivity extends Activity {
         header.addView(refresh,rp);
         root.addView(header);
 
+        // The dashboard scrolls as one surface; the navigation stays fixed.
+        screenScroll=new ScrollView(this);
+        screenScroll.setFillViewport(true);
+        screenScroll.setClipToPadding(false);
+        LinearLayout dashboard=column();
+        screenScroll.addView(dashboard);
+        root.addView(screenScroll,new LinearLayout.LayoutParams(-1,0,1));
+
         LinearLayout hero=surface();
         hero.setPadding(dp(17),dp(13),dp(17),dp(13));
         LinearLayout top=line();top.setGravity(Gravity.CENTER_VERTICAL);
         TextView label=text("CONEXIÓN WI-FI",11,MUTED,true);
         label.setLetterSpacing(0.1f);
         top.addView(label,new LinearLayout.LayoutParams(0,dp(27),1));
-        TextView live=text("●  EN DIRECTO",10,ACCENT,true);
+        TextView live=text("●  EN DIRECTO",10,UiPalette.GREEN,true);
         top.addView(live);
         hero.addView(top);
         LinearLayout middle=line();middle.setGravity(Gravity.CENTER_VERTICAL);
@@ -335,7 +343,7 @@ public final class MainActivity extends Activity {
         hero.addView(middle);
         LinearLayout.LayoutParams hp=new LinearLayout.LayoutParams(-1,-2);
         hp.topMargin=dp(7);
-        root.addView(hero,hp);
+        dashboard.addView(hero,hp);
 
         LinearLayout quick=line();
         quick.setPadding(0,dp(10),0,dp(2));
@@ -347,12 +355,12 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams qp=new LinearLayout.LayoutParams(0,dp(75),1);
         qp.leftMargin=dp(9);
         quick.addView(diag,qp);
-        root.addView(quick);
+        dashboard.addView(quick);
         LinearLayout expert=actionTile("▥","45 herramientas de red","Ping, DNS, TLS, SNMP, rutas, rendimiento y más");
         expert.setOnClickListener(v->startActivity(new Intent(this,AdvancedToolsActivity.class)));
         LinearLayout.LayoutParams expertParams=new LinearLayout.LayoutParams(-1,dp(66));
         expertParams.topMargin=dp(6);
-        root.addView(expert,expertParams);
+        dashboard.addView(expert,expertParams);
 
         LinearLayout glance=line();
         glance.setGravity(Gravity.CENTER_VERTICAL);
@@ -366,32 +374,30 @@ public final class MainActivity extends Activity {
             buildShell();render();
         });
         glance.addView(auto,new LinearLayout.LayoutParams(dp(92),dp(34)));
-        root.addView(glance);
+        dashboard.addView(glance);
         status=text("",11,MUTED,false);
-        root.addView(status);
+        dashboard.addView(status);
 
-        screenScroll=new ScrollView(this);
-        screenScroll.setFillViewport(true);
-        screenScroll.setClipToPadding(false);
         content=column();
         content.setPadding(0,dp(7),0,dp(15));
-        screenScroll.addView(content);
-        root.addView(screenScroll,new LinearLayout.LayoutParams(-1,0,1));
+        dashboard.addView(content);
 
         LinearLayout nav=line();
         bottomNav=nav;
         nav.setGravity(Gravity.CENTER_VERTICAL);
+        nav.setBackgroundColor(UiPalette.BG);
+        View navDivider=new View(this);
+        navDivider.setBackgroundColor(UiPalette.BORDER);
+        root.addView(navDivider,new LinearLayout.LayoutParams(-1,dp(1)));
         nav.setPadding(0,dp(7),0,dp(1));
         String[] labels={"Redes","Canales","Señal","Seguridad","Consejos"};
-        String[] icons={"◉","▥","⌁","◇","✦"};
         for(int i=0;i<labels.length;i++){
             final int index=i;
             LinearLayout cell=column();
             cell.setGravity(Gravity.CENTER);
             boolean selected=i==tab;
-            TextView symbol=text(icons[i],20,selected?ACCENT:MUTED,true);
-            symbol.setGravity(Gravity.CENTER);
-            cell.addView(symbol);
+            NavIconView symbol=new NavIconView(this,i,selected?ACCENT:MUTED);
+            cell.addView(symbol,new LinearLayout.LayoutParams(dp(25),dp(25)));
             TextView caption=text(labels[i],10,selected?ACCENT:MUTED,selected);
             caption.setGravity(Gravity.CENTER);
             caption.setSingleLine(true);
@@ -399,7 +405,7 @@ public final class MainActivity extends Activity {
             cell.setContentDescription("Abrir "+labels[i]);
             cell.setClickable(true);
             cell.setOnClickListener(v->{tab=index;buildShell();render();});
-            if(selected)cell.setBackground(shape(SURFACE_ALT,14,0));
+            if(selected)cell.setBackground(shape(SURFACE_ALT,9,0));
             nav.addView(cell,new LinearLayout.LayoutParams(0,dp(52),1));
         }
         root.addView(nav);
@@ -410,7 +416,7 @@ public final class MainActivity extends Activity {
         LinearLayout tile=line();
         tile.setGravity(Gravity.CENTER_VERTICAL);
         tile.setPadding(dp(10),dp(8),dp(8),dp(8));
-        tile.setBackground(shape(SURFACE,15,0xFFE2E8F1));
+        tile.setBackground(shape(SURFACE,10,UiPalette.BORDER));
         TextView marker=text(symbol,26,ACCENT,true);
         marker.setGravity(Gravity.CENTER);
         marker.setBackground(shape(SURFACE_ALT,11,0));
@@ -430,7 +436,7 @@ public final class MainActivity extends Activity {
     }
     private LinearLayout surface(){
         LinearLayout result=column();
-        result.setBackground(shape(SURFACE,17,0xFFE2E8F1));
+        result.setBackground(shape(SURFACE,10,UiPalette.BORDER));
         return result;
     }
     private android.graphics.drawable.GradientDrawable shape(int fill,int radius,int stroke){
@@ -515,7 +521,7 @@ public final class MainActivity extends Activity {
             boolean selected=band==selectedBand;
             TextView pill=text(titles[i],12,selected?ACCENT:MUTED,selected);
             pill.setGravity(Gravity.CENTER);
-            pill.setBackground(shape(selected?SURFACE_ALT:SURFACE,11,selected?0:0xFFE2E8F1));
+            pill.setBackground(shape(selected?SURFACE_ALT:SURFACE,11,selected?0:UiPalette.BORDER));
             pill.setOnClickListener(v->{band=selectedBand;render();});
             LinearLayout.LayoutParams p=new LinearLayout.LayoutParams(0,dp(37),1);
             if(i>0)p.leftMargin=dp(6);
@@ -588,7 +594,7 @@ public final class MainActivity extends Activity {
             LinearLayout group=column();
             LinearLayout line=line();line.setGravity(Gravity.CENTER_VERTICAL);
             line.setPadding(dp(2),dp(8),dp(2),dp(8));
-            TextView icon=text(n.connected?"◉":"⌁",26,n.connected?ACCENT:0xFF8198B9,true);
+            TextView icon=text(n.connected?"◉":"⌁",26,n.connected?ACCENT:UiPalette.MUTED,true);
             icon.setGravity(Gravity.CENTER);
             icon.setBackground(shape(SURFACE_ALT,11,0));
             line.addView(icon,new LinearLayout.LayoutParams(dp(45),dp(50)));
@@ -633,7 +639,7 @@ public final class MainActivity extends Activity {
             }
             list.addView(group);
             if(i<items.size()-1){
-                View separator=new View(this);separator.setBackgroundColor(0xFFE7ECF4);
+                View separator=new View(this);separator.setBackgroundColor(UiPalette.BORDER);
                 LinearLayout.LayoutParams sp=new LinearLayout.LayoutParams(-1,dp(1));
                 sp.leftMargin=dp(57);
                 list.addView(separator,sp);
@@ -728,7 +734,7 @@ public final class MainActivity extends Activity {
         for(NetworkEntry n:items){
             SecurityAdvisor.Evaluation e=SecurityAdvisor.evaluate(n.security);
             LinearLayout box=card();
-            box.addView(text(n.ssid+" · "+e.score+"/100",15,e.score>=75?ACCENT:e.score>35?ORANGE:0xFFFF809C,true));
+            box.addView(text(n.ssid+" · "+e.score+"/100",15,e.score>=75?UiPalette.GREEN:e.score>35?ORANGE:0xFFFF809C,true));
             box.addView(text(e.protocol+" · riesgo "+e.risk+" · canal "+n.channel,12,MUTED,false));
             box.addView(text(e.advice,12,MUTED,false));
             content.addView(box);
@@ -830,7 +836,7 @@ public final class MainActivity extends Activity {
         b.setMinHeight(0);b.setMinimumHeight(0);b.setMinWidth(0);
         b.setPadding(dp(8),0,dp(8),0);
         b.setTextColor(color);
-        b.setBackground(shape(SURFACE,11,0xFFE2E8F1));
+        b.setBackground(shape(SURFACE,11,UiPalette.BORDER));
         return b;
     }
 
@@ -840,7 +846,7 @@ public final class MainActivity extends Activity {
         SignalBar(Context ctx,int value,int color){super(ctx);this.value=value;this.color=color;}
         @Override protected void onDraw(Canvas c){
             super.onDraw(c);float h=getHeight(),w=getWidth();
-            paint.setColor(0xFFE8ECF5);c.drawRoundRect(0,dp(5),w,h-dp(5),dp(4),dp(4),paint);
+            paint.setColor(UiPalette.TRACK);c.drawRoundRect(0,dp(5),w,h-dp(5),dp(4),dp(4),paint);
             paint.setColor(color);c.drawRoundRect(0,dp(5),w*value/100f,h-dp(5),dp(4),dp(4),paint);
         }
         private float dp(float n){return n*getResources().getDisplayMetrics().density;}
@@ -866,7 +872,7 @@ public final class MainActivity extends Activity {
             paint.setStrokeWidth(dp(1));paint.setTextSize(dp(10));paint.setAlpha(255);
             for(int db=-100;db<=-30;db+=20){
                 float y=map(db,-100,-30,bottom,top);
-                paint.setColor(0xFFE5EBF3);canvas.drawLine(left,y,right,y,paint);
+                paint.setColor(UiPalette.GRID);canvas.drawLine(left,y,right,y,paint);
                 paint.setColor(MUTED);canvas.drawText(""+db,0,y+dp(3),paint);
             }
             for(int j=0;j<=5;j++){
@@ -926,7 +932,7 @@ public final class MainActivity extends Activity {
             float w=getWidth(),h=getHeight(),left=dp(4),right=w-dp(4),top=dp(8),bottom=h-dp(8);
             for(int i=0;i<4;i++){
                 float y=top+(bottom-top)*i/3f;
-                p.setColor(0xFFE5EBF3);p.setStrokeWidth(dp(1));c.drawLine(left,y,right,y,p);
+                p.setColor(UiPalette.GRID);p.setStrokeWidth(dp(1));c.drawLine(left,y,right,y,p);
             }
             if(values.size()==0)return;
             Path line=new Path();
@@ -934,6 +940,13 @@ public final class MainActivity extends Activity {
                 float x=values.size()==1?left:(left+(right-left)*i/(values.size()-1));
                 float y=bottom-(Math.max(-100,Math.min(-30,values.get(i)))+100)*(bottom-top)/70f;
                 if(i==0)line.moveTo(x,y);else line.lineTo(x,y);
+            }
+            if(values.size()>1){
+                Path fill=new Path(line);fill.lineTo(right,bottom);fill.lineTo(left,bottom);fill.close();
+                p.setStyle(Paint.Style.FILL);
+                p.setShader(new android.graphics.LinearGradient(0,top,0,bottom,
+                    (color & 0x00FFFFFF)|0x38000000,(color & 0x00FFFFFF),android.graphics.Shader.TileMode.CLAMP));
+                c.drawPath(fill,p);p.setShader(null);
             }
             p.setColor(color);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(dp(2.5f));c.drawPath(line,p);
             p.setStyle(Paint.Style.FILL);

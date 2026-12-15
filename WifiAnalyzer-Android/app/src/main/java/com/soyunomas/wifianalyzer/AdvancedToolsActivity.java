@@ -28,8 +28,8 @@ import java.util.Locale;
 
 /** Searchable professional toolbox: every network operation requires an explicit tap. */
 public final class AdvancedToolsActivity extends Activity {
-    private static final int BG=0xFFF6F8FC, WHITE=0xFFFFFFFF, TEXT=0xFF172235,
-        MUTED=0xFF66778D, BLUE=0xFF456CFF, BORDER=0xFFE2E8F1, LIGHT=0xFFF0F3FF;
+    private static final int BG=UiPalette.BG, WHITE=UiPalette.SURFACE, TEXT=UiPalette.TEXT,
+        MUTED=UiPalette.MUTED, BLUE=UiPalette.BLUE, BORDER=UiPalette.BORDER, LIGHT=UiPalette.SELECTED;
     private final Handler handler=new Handler(Looper.getMainLooper());
     private LinearLayout root,items,footer,outputCard;
     private TextView title,output,label;
@@ -44,8 +44,7 @@ public final class AdvancedToolsActivity extends Activity {
         super.onCreate(saved);
         getWindow().setStatusBarColor(BG);
         getWindow().setNavigationBarColor(BG);
-        getWindow().getDecorView().setSystemUiVisibility(
-            View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        getWindow().getDecorView().setSystemUiVisibility(0);
         build();
     }
     @Override protected void onDestroy(){

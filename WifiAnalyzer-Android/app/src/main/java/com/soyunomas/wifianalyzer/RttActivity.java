@@ -23,16 +23,15 @@ import java.util.Locale;
 
 /** Real IEEE 802.11mc RTT measurements, only when hardware and APs support ranging. */
 public final class RttActivity extends Activity{
-    private static final int BLUE=0xFF456CFF,INK=0xFF172235;
+    private static final int BLUE=UiPalette.BLUE,INK=UiPalette.TEXT;
     private TextView output;
     @Override public void onCreate(Bundle state){
         super.onCreate(state);
-        getWindow().setStatusBarColor(0xFFF6F8FC);
-        getWindow().setNavigationBarColor(0xFFF6F8FC);
-        getWindow().getDecorView().setSystemUiVisibility(
-            View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        getWindow().setStatusBarColor(UiPalette.BG);
+        getWindow().setNavigationBarColor(UiPalette.BG);
+        getWindow().getDecorView().setSystemUiVisibility(0);
         LinearLayout root=new LinearLayout(this);root.setOrientation(1);
-        root.setBackgroundColor(0xFFF6F8FC);setContentView(root);
+        root.setBackgroundColor(UiPalette.BG);setContentView(root);
         root.setOnApplyWindowInsetsListener((view,insets)->{
             int top,bottom;
             if(Build.VERSION.SDK_INT>=30){
@@ -49,7 +48,7 @@ public final class RttActivity extends Activity{
         hint.setText("Mide distancias con Fine Timing Measurement (802.11mc). "+
             "Necesita teléfono compatible, AP que responda RTT y ubicación activada. "+
             "La distancia es estimada y no representa un mapa de posiciones.");
-        hint.setTextColor(0xFF66778D);hint.setTextSize(13);hint.setPadding(0,12,0,14);
+        hint.setTextColor(UiPalette.MUTED);hint.setTextSize(13);hint.setPadding(0,12,0,14);
         root.addView(hint);
         Button run=new Button(this);run.setText("Medir ahora");run.setAllCaps(false);run.setTextColor(BLUE);
         run.setOnClickListener(v->measure());root.addView(run);

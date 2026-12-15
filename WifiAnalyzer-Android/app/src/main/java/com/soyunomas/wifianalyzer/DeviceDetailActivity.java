@@ -38,9 +38,9 @@ public final class DeviceDetailActivity extends Activity {
     public static final String EXTRA_DETAIL="detail";
     public static final String EXTRA_VENDOR="vendor";
     public static final String EXTRA_GATEWAY="gateway";
-    private static final int BG=0xFFF6F8FC, WHITE=0xFFFFFFFF, TEXT=0xFF172235,
-            MUTED=0xFF66778D, BLUE=0xFF456CFF, BORDER=0xFFE2E8F1,
-            SURFACE=0xFFF0F3FF, ORANGE=0xFFAA5B15;
+    private static final int BG=UiPalette.BG, WHITE=UiPalette.SURFACE, TEXT=UiPalette.TEXT,
+            MUTED=UiPalette.MUTED, BLUE=UiPalette.BLUE, BORDER=UiPalette.BORDER,
+            SURFACE=UiPalette.SELECTED, ORANGE=UiPalette.AMBER;
     private final Handler ui=new Handler(Looper.getMainLooper());
     private final List<PortScanner.Result> ports=new ArrayList<>();
     private LanScanner.Plan plan;
@@ -57,8 +57,7 @@ public final class DeviceDetailActivity extends Activity {
         super.onCreate(state);
         getWindow().setStatusBarColor(BG);
         getWindow().setNavigationBarColor(BG);
-        getWindow().getDecorView().setSystemUiVisibility(
-                View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR|View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
+        getWindow().getDecorView().setSystemUiVisibility(0);
         Intent intent=getIntent();
         ip=intent.getStringExtra(EXTRA_IP);
         mac=intent.getStringExtra(EXTRA_MAC);
@@ -282,7 +281,7 @@ public final class DeviceDetailActivity extends Activity {
             LinearLayout top=row();
             TextView label=text(p.port+" / TCP",17,TEXT,true);
             top.addView(label,new LinearLayout.LayoutParams(0,dp(35),1));
-            top.addView(text("● ABIERTO",12,0xFF258368,true));
+            top.addView(text("● ABIERTO",12,UiPalette.GREEN,true));
             item.addView(top);
             item.addView(text(p.service+" · conexión "+p.latencyMs+" ms",12,MUTED,false));
             Button actions=button("Examinar servicio  ›",BLUE);
@@ -391,7 +390,7 @@ public final class DeviceDetailActivity extends Activity {
         LinearLayout l=column();
         l.setPadding(dp(14),dp(13),dp(14),dp(13));
         android.graphics.drawable.GradientDrawable bg=new android.graphics.drawable.GradientDrawable();
-        bg.setColor(WHITE);bg.setCornerRadius(dp(16));
+        bg.setColor(WHITE);bg.setCornerRadius(dp(10));
         bg.setStroke(dp(1),BORDER);l.setBackground(bg);
         return l;
     }
