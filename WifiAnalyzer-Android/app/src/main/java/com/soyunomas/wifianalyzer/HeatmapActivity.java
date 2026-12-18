@@ -2,34 +2,49 @@ package com.soyunomas.wifianalyzer;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.content.ClipData;
 import android.content.Intent;
 import android.graphics.*;
+import android.net.ConnectivityManager;
+import android.net.LinkProperties;
+import android.net.Network;
+import android.net.NetworkCapabilities;
+import android.net.RouteInfo;
 import android.net.Uri;
 import android.net.wifi.WifiInfo;
 import android.net.wifi.WifiManager;
 import android.os.Build;
 import android.os.Bundle;
+import android.util.AtomicFile;
 import android.view.MotionEvent;
 import android.view.View;
 import android.view.WindowInsets;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import android.widget.Toast;
+import java.io.DataInputStream;
+import java.io.DataOutputStream;
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
+import java.net.Inet4Address;
+import java.net.InetAddress;
+import java.net.InetSocketAddress;
+import java.net.Socket;
 import java.util.ArrayList;
+import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.Future;
 import java.util.Locale;
 
 /** Offline manual Wi-Fi survey. Heatmap interpolates only measured phone RSSI values. */
 public final class HeatmapActivity extends Activity {
     private static final int INK=UiPalette.TEXT,BLUE=UiPalette.BLUE;
-    private static final class Sample{
-        final float x,y;final int dbm;
-        Sample(float x,float y,int dbm){this.x=x;this.y=y;this.dbm=dbm;}
-    }
-    private final ArrayList<Sample> samples=new ArrayList<>();
+    private final ArrayList<CoverageSession.Point> samples=new ArrayList<>();
     private Bitmap floor;
     private Chart chart;
     private TextView status, accessPoint, legend;
@@ -95,23 +110,289 @@ public final class HeatmapActivity extends Activity {
         addButton(row,"Deshacer",()->{
             if(!samples.isEmpty())samples.remove(samples.size()-1);
             if(samples.isEmpty()){fixedBssid="";fixedSsid="";lastMeasurementAt=0;}
-            update();
+            saveCurrent();update();
         });
         addButton(row,"Radio",()->{
             radiusLevel=(radiusLevel+1)%3;
             radius=radiusLevel==0?.09f:radiusLevel==1?.15f:.21f;
-            update();
+            saveCurrent();update();
         });
         LinearLayout rowMore=new LinearLayout(this);
         addButton(rowMore,"Reiniciar",()->new AlertDialog.Builder(this)
             .setTitle("Borrar mediciones")
             .setMessage("Se borrarán los puntos de este plano para empezar otra medición.")
             .setPositiveButton("Borrar",(d,w)->{
-                samples.clear();fixedBssid="";fixedSsid="";lastMeasurementAt=0;update();
+                samples.clear();fixedBssid="";fixedSsid="";lastMeasurementAt=0;saveCurrent();update();
             }).setNegativeButton("Cancelar",null).show());
         addButton(rowMore,"Exportar",()->export());
+        addButton(rowMore,"Sesiones",()->showSessions());
         root.addView(row);root.addView(rowMore);root.requestApplyInsets();
+        String last=prefs().getString("last","");
+        if(!last.isEmpty()){
+            try{activate(read(last),null);}catch(IOException|RuntimeException e){note("No se pudo recuperar el último mapa.");}
+        }
     }
+    private static final int MAX_SESSIONS=24;
+    private static final java.util.regex.Pattern ID=java.util.regex.Pattern.compile("[0-9a-f-]{36}");
+    private final ExecutorService gatewayWorker=Executors.newSingleThreadExecutor();
+    private Future<?> gatewayTask;
+    private final Object gatewayLock=new Object();
+    private Socket gatewaySocket;
+    private int gatewayGeneration;
+    private CoverageSession active;
+    private boolean measureGateway;
+    private File mapDirectory(){
+        File dir=new File(getFilesDir(),"coverage-sessions");
+        if(!dir.isDirectory()&&!dir.mkdirs())throw new IllegalStateException("No se pudo abrir la carpeta local");
+        return dir;
+    }
+    private File localFile(String id,String suffix){
+        if(!ID.matcher(id).matches())throw new IllegalArgumentException("Identificador de sesión inválido");
+        return new File(mapDirectory(),id+suffix);
+    }
+    private android.content.SharedPreferences prefs(){
+        return getSharedPreferences("coverage-session",MODE_PRIVATE);
+    }
+    private String date(long time){
+        return java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT,
+            java.text.DateFormat.SHORT).format(new java.util.Date(time));
+    }
+    private void save(CoverageSession s)throws IOException{
+        AtomicFile file=new AtomicFile(localFile(s.id,".map"));
+        FileOutputStream stream=file.startWrite();
+        try{
+            s.write(new DataOutputStream(stream));
+            file.finishWrite(stream);
+        }catch(IOException|RuntimeException e){file.failWrite(stream);throw e;}
+    }
+    private CoverageSession read(String id)throws IOException{
+        AtomicFile file=new AtomicFile(localFile(id,".map"));
+        try(DataInputStream in=new DataInputStream(file.openRead())){
+            CoverageSession s=CoverageSession.read(in);
+            if(!id.equals(s.id)||!ID.matcher(s.floor).matches())throw new IOException("Sesión no válida");
+            return s;
+        }
+    }
+    private ArrayList<CoverageSession> sessions(){
+        ArrayList<CoverageSession> result=new ArrayList<>();
+        File[] files=mapDirectory().listFiles((dir,name)->name.endsWith(".map")||
+            name.endsWith(".map.bak"));
+        if(files==null)return result;
+        java.util.HashSet<String> seen=new java.util.HashSet<>();
+        for(File f:files){
+            String id=f.getName().substring(0,f.getName().indexOf(".map"));
+            try{if(seen.add(id))result.add(read(id));}catch(IOException|RuntimeException ignored){}
+        }
+        result.sort((a,b)->Long.compare(b.time,a.time));
+        return result;
+    }
+    private void storeFloor(String id,Bitmap image)throws IOException{
+        AtomicFile file=new AtomicFile(localFile(id,".png"));
+        FileOutputStream stream=file.startWrite();
+        try{
+            if(!image.compress(Bitmap.CompressFormat.PNG,100,stream))throw new IOException("No se pudo guardar el plano");
+            file.finishWrite(stream);
+        }catch(IOException|RuntimeException e){file.failWrite(stream);throw e;}
+    }
+    private void activate(CoverageSession s,Bitmap image)throws IOException{
+        if(image==null){
+            try(InputStream input=new AtomicFile(localFile(s.floor,".png")).openRead()){
+                image=BitmapFactory.decodeStream(input);
+            }
+            if(image==null)throw new IOException("El plano local no se puede leer");
+        }
+        stopGateway();
+        active=s;
+        floor=image;
+        samples.clear();samples.addAll(s.points);
+        fixedBssid=s.bssid;fixedSsid=s.ssid;
+        lastMeasurementAt=0;
+        radiusLevel=s.radius;
+        radius=radiusLevel==0?.09f:radiusLevel==1?.15f:.21f;
+        prefs().edit().putString("last",s.id).apply();
+        update();
+    }
+    private void saveCurrent(){
+        if(active==null)return;
+        active.points.clear();active.points.addAll(samples);
+        active.radius=radiusLevel;active.bssid=fixedBssid;active.ssid=fixedSsid;
+        try{save(active);}catch(IOException|RuntimeException e){
+            Toast.makeText(this,"No se pudo guardar la sesión local.",Toast.LENGTH_LONG).show();
+        }
+    }
+    private void createFloor(Bitmap image)throws IOException{
+        if(sessions().size()>=MAX_SESSIONS)throw new IOException("Límite de 24 sesiones; elimina una que ya no uses.");
+        String id=UUID.randomUUID().toString();
+        long now=System.currentTimeMillis();
+        CoverageSession s=new CoverageSession(id,id,"","Mapa "+date(now),now,1,"","");
+        try{storeFloor(id,image);save(s);}
+        catch(IOException|RuntimeException e){
+            new AtomicFile(localFile(id,".png")).delete();
+            throw e;
+        }
+        activate(s,image);
+    }
+    private void showSessions(){
+        new AlertDialog.Builder(this).setTitle("Sesiones de cobertura")
+            .setItems(new String[]{"Abrir sesión guardada","Cambiar nombre",
+                "Nueva medición sobre los mismos puntos","Ver comparación por punto",
+                "Medir latencia al router: "+(measureGateway?"sí":"no"),"Eliminar sesión guardada"},
+                (d,i)->{
+                    if(i==0)chooseSession(false);
+                    else if(i==1)rename();
+                    else if(i==2)startComparison();
+                    else if(i==3)showComparison();
+                    else if(i==4)toggleLatency();
+                    else chooseSession(true);
+                }).setNegativeButton("Cerrar",null).show();
+    }
+    private void chooseSession(boolean remove){
+        ArrayList<CoverageSession> saved=sessions();
+        if(saved.isEmpty()){note("Todavía no hay sesiones guardadas.");return;}
+        String[] labels=new String[saved.size()];
+        for(int i=0;i<saved.size();i++){
+            CoverageSession s=saved.get(i);
+            labels[i]=s.name+" · "+date(s.time)+" · "+s.points.size()+" puntos";
+        }
+        new AlertDialog.Builder(this).setTitle(remove?"Eliminar sesión":"Abrir sesión")
+            .setItems(labels,(d,i)->{
+                CoverageSession chosen=saved.get(i);
+                if(remove){
+                    new AlertDialog.Builder(this).setTitle("Eliminar "+chosen.name)
+                        .setMessage("Se borrará esta sesión local. Las demás sesiones no cambian.")
+                        .setPositiveButton("Eliminar",(v,b)->removeSession(chosen))
+                        .setNegativeButton("Cancelar",null).show();
+                }else{try{activate(chosen,null);}catch(IOException|RuntimeException e){note("No se pudo abrir la sesión.");}}
+            }).setNegativeButton("Cancelar",null).show();
+    }
+    private void removeSession(CoverageSession chosen){
+        new AtomicFile(localFile(chosen.id,".map")).delete();
+        boolean used=false;
+        for(CoverageSession s:sessions())if(s.floor.equals(chosen.floor)){used=true;break;}
+        if(!used)new AtomicFile(localFile(chosen.floor,".png")).delete();
+        if(active!=null&&active.id.equals(chosen.id)){
+            stopGateway();active=null;floor=null;samples.clear();fixedBssid="";fixedSsid="";
+            prefs().edit().remove("last").apply();update();
+        }
+    }
+    private void rename(){
+        if(active==null){note("Abre primero una sesión.");return;}
+        EditText name=new EditText(this);
+        name.setSingleLine(true);name.setFilters(new android.text.InputFilter[]{new android.text.InputFilter.LengthFilter(80)});
+        name.setText(active.name);
+        new AlertDialog.Builder(this).setTitle("Nombre de la sesión").setView(name)
+            .setPositiveButton("Guardar",(d,b)->{
+                String newName=name.getText().toString().trim();
+                if(!newName.isEmpty()){active.name=newName;saveCurrent();update();}
+            }).setNegativeButton("Cancelar",null).show();
+    }
+    private void startComparison(){
+        if(active==null||samples.isEmpty()){note("Mide al menos un punto antes de crear una comparación.");return;}
+        if(sessions().size()>=MAX_SESSIONS){note("Límite de 24 sesiones; elimina una que ya no uses.");return;}
+        long now=System.currentTimeMillis();
+        CoverageSession s=new CoverageSession(UUID.randomUUID().toString(),active.floor,active.id,
+            "Comparación "+date(now),now,radiusLevel,"","");
+        // Keep a snapshot, so editing or deleting the older session won't shift the points.
+        for(CoverageSession.Point p:samples)s.references.add(
+            new CoverageSession.Point(p.x,p.y,p.dbm,0,p.latencyMs,p.port));
+        try{
+            save(s);activate(s,floor);
+            note("Colócate en cada ubicación real y toca su número para volver a medir.");
+        }catch(IOException|RuntimeException e){note("No se pudo crear la sesión de comparación.");}
+    }
+    private void showComparison(){
+        if(active==null||active.references.isEmpty()){note("Abre o crea una sesión de comparación.");return;}
+        StringBuilder text=new StringBuilder("Solo puntos medidos en ambas sesiones. Un cambio no identifica su causa.\n\n");
+        int count=0;
+        for(CoverageSession.Point p:samples){
+            if(p.reference<=0||p.reference>active.references.size())continue;
+            CoverageSession.Point ref=active.references.get(p.reference-1);
+            text.append(String.format(Locale.getDefault(),"Punto %d: %d → %d dBm (%+d dB)",
+                p.reference,ref.dbm,p.dbm,p.dbm-ref.dbm));
+            if(ref.latencyMs>=0&&p.latencyMs>=0&&ref.port==p.port)text.append(
+                String.format(Locale.getDefault()," · TCP %d: %d → %d ms",p.port,ref.latencyMs,p.latencyMs));
+            else text.append(" · TCP no comparable");
+            text.append('\n');count++;
+        }
+        if(count==0)text.append("Todavía no has repetido ningún punto.");
+        new AlertDialog.Builder(this).setTitle("Comparación medida").setMessage(text)
+            .setPositiveButton("Cerrar",null).show();
+    }
+    private void toggleLatency(){
+        if(measureGateway){measureGateway=false;stopGateway();note("Latencia al router desactivada.");return;}
+        new AlertDialog.Builder(this).setTitle("Latencia local al router")
+            .setMessage("Al marcar un punto se probará una apertura TCP en el puerto HTTPS o HTTP del router, exclusivamente mediante la Wi-Fi conectada. No se envían datos de aplicación. Si no responde, queda como no medida. La prueba no equivale a ping.")
+            .setPositiveButton("Activar",(d,i)->{measureGateway=true;note("Latencia al router activada.");})
+            .setNegativeButton("Cancelar",null).show();
+    }
+    private void note(String message){Toast.makeText(this,message,Toast.LENGTH_LONG).show();}
+    private void stopGateway(){
+        synchronized(gatewayLock){
+            gatewayGeneration++;
+            if(gatewayTask!=null)gatewayTask.cancel(true);
+            gatewayTask=null;
+            if(gatewaySocket!=null){try{gatewaySocket.close();}catch(IOException ignored){}gatewaySocket=null;}
+        }
+    }
+    @Override protected void onStop(){stopGateway();super.onStop();}
+    @Override protected void onDestroy(){stopGateway();gatewayWorker.shutdownNow();super.onDestroy();}
+    @SuppressWarnings("deprecation")
+    private void measureGateway(CoverageSession session,CoverageSession.Point point,String expectedBssid){
+        if(!measureGateway)return;
+        ConnectivityManager manager=(ConnectivityManager)getSystemService(CONNECTIVITY_SERVICE);
+        if(manager==null)return;
+        Network wifi=null;
+        try{
+            for(Network n:manager.getAllNetworks()){
+                NetworkCapabilities caps=manager.getNetworkCapabilities(n);
+                if(caps==null||!caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)||
+                        !caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_NOT_VPN))continue;
+                if(wifi!=null)return; // don't guess which network is the measured Wi-Fi
+                wifi=n;
+            }
+        }catch(SecurityException unavailable){return;}
+        if(wifi==null)return;
+        LinkProperties properties=manager.getLinkProperties(wifi);
+        if(properties==null)return;
+        InetAddress gateway=null;
+        for(RouteInfo route:properties.getRoutes()){
+            InetAddress candidate=route.getGateway();
+            if(route.isDefaultRoute()&&candidate instanceof Inet4Address&&!candidate.isAnyLocalAddress()){
+                gateway=candidate;break;
+            }
+        }
+        if(gateway==null)return;
+        final Network network=wifi;
+        final InetAddress router=gateway;
+        stopGateway();
+        final int generation;
+        synchronized(gatewayLock){generation=gatewayGeneration;}
+        gatewayTask=gatewayWorker.submit(()->{
+            for(int port:new int[]{443,80}){
+                if(Thread.currentThread().isInterrupted())return;
+                try(Socket socket=network.getSocketFactory().createSocket()){
+                    synchronized(gatewayLock){
+                        if(generation!=gatewayGeneration)return;
+                        gatewaySocket=socket;
+                    }
+                    long start=android.os.SystemClock.elapsedRealtime();
+                    socket.connect(new InetSocketAddress(router,port),1050);
+                    int elapsed=(int)(android.os.SystemClock.elapsedRealtime()-start);
+                    runOnUiThread(()->{
+                        synchronized(gatewayLock){if(generation!=gatewayGeneration)return;}
+                        WifiInfo now=currentWifi();
+                        if(active!=session||!samples.contains(point)||now==null||
+                                !expectedBssid.equalsIgnoreCase(now.getBSSID()))return;
+                        point.latencyMs=elapsed;point.port=port;
+                        saveCurrent();update();
+                    });
+                    return;
+                }catch(IOException|RuntimeException ignored){/* no measurable TCP response */}
+                finally{synchronized(gatewayLock){if(generation==gatewayGeneration)gatewaySocket=null;}}
+            }
+        });
+    }
+
     private void addButton(LinearLayout row,String title,Runnable action){
         Button b=new Button(this);b.setText(title);b.setAllCaps(false);b.setTextColor(BLUE);
         b.setOnClickListener(v->action.run());
@@ -148,7 +429,7 @@ public final class HeatmapActivity extends Activity {
                     resultBitmap=BitmapFactory.decodeStream(in,null,opts);
                 }
                 if(resultBitmap==null)throw new IllegalArgumentException("La imagen está vacía");
-                floor=resultBitmap;samples.clear();fixedBssid="";fixedSsid="";lastMeasurementAt=0;update();
+                createFloor(resultBitmap);
             }catch(Exception e){Toast.makeText(this,"Error al cargar plano: "+e.getMessage(),Toast.LENGTH_LONG).show();}
         }else if(request==202){
             try(OutputStream out=getContentResolver().openOutputStream(uri)){
@@ -177,7 +458,7 @@ public final class HeatmapActivity extends Activity {
         int min=0,max=0;
         if(!samples.isEmpty()){
             min=max=samples.get(0).dbm;
-            for(Sample sample:samples){
+            for(CoverageSession.Point sample:samples){
                 min=Math.min(min,sample.dbm);
                 max=Math.max(max,sample.dbm);
             }
@@ -188,6 +469,16 @@ public final class HeatmapActivity extends Activity {
         if(samples.size()>=3 && max-min<=2)
             message+="\nAviso: las señales son casi iguales; no existe contraste medido.";
         message+="\nLas áreas no medidas permanecen sin colorear.";
+        if(active!=null){
+            int paired=0, measuredRtt=0;
+            for(CoverageSession.Point p:samples){
+                if(p.reference>0)paired++;
+                if(p.latencyMs>=0)measuredRtt++;
+            }
+            message=active.name+" · "+date(active.time)+"\n"+message;
+            if(!active.references.isEmpty())message+="\nComparación: "+paired+"/"+active.references.size()+" puntos repetidos.";
+            if(measureGateway||measuredRtt>0)message+="\nLatencia TCP al router: "+measuredRtt+" puntos medidos.";
+        }
         status.setText(message);
         accessPoint.setText(fixedBssid.isEmpty()
             ?"Red medida: se fijará al tomar el primer punto."
@@ -221,7 +512,7 @@ public final class HeatmapActivity extends Activity {
                 rows=Math.min(70,rows);
                 float cw=area.width()/cols,ch=area.height()/rows;
                 ArrayList<CoverageSurface.Sample> observed=new ArrayList<>(samples.size());
-                for(Sample sample:samples)
+                for(CoverageSession.Point sample:samples)
                     observed.add(new CoverageSurface.Sample(sample.x,sample.y,sample.dbm));
                 float aspect=area.width()/Math.max(1f,area.height());
                 for(int y=0;y<rows;y++)for(int x=0;x<cols;x++){
@@ -237,14 +528,28 @@ public final class HeatmapActivity extends Activity {
                 }
             }
             p.setAlpha(255);
-            for(Sample sample:samples){
+            if(active!=null&&!active.references.isEmpty()){
+                for(int i=0;i<active.references.size();i++){
+                    CoverageSession.Point ref=active.references.get(i);
+                    boolean measured=false;
+                    for(CoverageSession.Point point:samples)if(point.reference==i+1){measured=true;break;}
+                    if(measured)continue;
+                    float x=area.left+ref.x*area.width(),y=area.top+ref.y*area.height();
+                    p.setColor(0xFF101215);canvas.drawCircle(x,y,15,p);
+                    p.setColor(0xFFFFFFFF);p.setTextSize(15);
+                    canvas.drawText(String.valueOf(i+1),x-7,y+6,p);
+                }
+            }
+            for(CoverageSession.Point sample:samples){
                 float x=area.left+sample.x*area.width(),y=area.top+sample.y*area.height();
                 p.setColor(0xFFFFFFFF);canvas.drawCircle(x,y,15,p);
                 p.setColor(CoverageSurface.color(sample.dbm));canvas.drawCircle(x,y,11,p);
+                String label=(sample.reference>0?"#"+sample.reference+" · ":"")+sample.dbm+" dBm"+
+                    (sample.latencyMs>=0?" / "+sample.latencyMs+" ms":"");
                 p.setTextSize(15);p.setColor(0xFF101215);p.setStyle(Paint.Style.STROKE);p.setStrokeWidth(3);
-                canvas.drawText(sample.dbm+" dBm",x+17,y,p);
+                canvas.drawText(label,x+17,y,p);
                 p.setStyle(Paint.Style.FILL);p.setColor(0xFFFFFFFF);
-                canvas.drawText(sample.dbm+" dBm",x+17,y,p);
+                canvas.drawText(label,x+17,y,p);
             }
         }
         @Override public boolean onTouchEvent(MotionEvent event){
@@ -252,7 +557,7 @@ public final class HeatmapActivity extends Activity {
             if(event.getAction()!=MotionEvent.ACTION_UP)return true;
             bounds();
             if(floor==null||!area.contains(event.getX(),event.getY()))return true;
-            if(samples.size()>=100){
+            if(samples.size()>=CoverageSession.MAX_POINTS){
                 Toast.makeText(HeatmapActivity.this,"Máximo 100 mediciones",Toast.LENGTH_SHORT).show();
                 return true;
             }
@@ -283,6 +588,15 @@ public final class HeatmapActivity extends Activity {
                     Toast.LENGTH_SHORT).show();
                 return true;
             }
+            float x=(event.getX()-area.left)/area.width();
+            float y=(event.getY()-area.top)/area.height();
+            int reference=0;
+            if(active!=null&&!active.references.isEmpty()){
+                reference=CoverageSession.nearest(x,y,area.width()/area.height(),active.references,samples);
+                if(reference==0){note("Toca un punto numerado que aún no hayas repetido.");return true;}
+                CoverageSession.Point target=active.references.get(reference-1);
+                x=target.x;y=target.y;
+            }
             if(fixedBssid.isEmpty()){
                 fixedBssid=bssid;
                 String ssid=info.getSSID();
@@ -290,10 +604,10 @@ public final class HeatmapActivity extends Activity {
                     "SSID desconocido":ssid;
             }
             lastMeasurementAt=now;
-            float x=(event.getX()-area.left)/area.width();
-            float y=(event.getY()-area.top)/area.height();
-            samples.add(new Sample(x,y,dbm));
-            update();
+            CoverageSession.Point point=new CoverageSession.Point(x,y,dbm,reference,-1,0);
+            samples.add(point);
+            saveCurrent();update();
+            measureGateway(active,point,bssid);
             return true;
         }
     }

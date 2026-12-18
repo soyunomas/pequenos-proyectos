@@ -2,6 +2,19 @@
 
 Suite Android nativa para estudiar redes Wi-Fi próximas y diagnosticar una conexión. **Sin cuenta, telemetría ni rastreadores.** Código independiente de aplicaciones comerciales.
 
+## NetScope 4.4 — seis herramientas de diagnóstico
+
+En **Diagnóstico → Pruebas**:
+
+- **¿Por qué no tengo Internet?** Separa las observaciones del router local, DNS y HTTPS. Un router que no responde a una sonda no necesariamente está caído.
+- **Latencia bajo carga.** Compara los tiempos en reposo y durante una transferencia limitada iniciada por el usuario. El resultado depende del servidor y no sustituye un test de velocidad.
+- **Mapa Wi-Fi por sesiones.** Conserva estudios y planos en el almacenamiento privado de la app; compara lecturas tomadas en los mismos puntos. Sin observaciones no se presenta una medición.
+- **Grabador de microcortes.** Registra un máximo de diez minutos en primer plano y muestra cambios de red y fallos de conectividad en una línea de tiempo. Que coincidan no demuestra causalidad.
+- **Comparar Wi-Fi y datos móviles.** Prueba el mismo sitio con cada transporte disponible; la prueba celular puede consumir datos.
+- **Aislamiento de invitados.** Prueba entre dos móviles participantes. Un fallo de comunicación es compatible con aislamiento, pero también con un cortafuegos u otros problemas locales.
+
+[Descargar NetScope 4.4 Paralelo (APK)](https://raw.githubusercontent.com/soyunomas/pequenos-proyectos/main/WifiAnalyzer-Android/NetScope_v4.4_Paralelo.apk). Se instala aparte de la versión estándar y de la 4.3 Paralelo. No migra datos entre instalaciones. Es una edición firmada puntual, no un canal de actualizaciones.
+
 ## NetScope 4.3 — ocupación de canales
 
 - El gráfico y la recomendación usan el centro real que informa Android, sin cambiar el canal primario que se muestra en la lista.
@@ -185,7 +198,7 @@ gradle --no-daemon testDebugUnitTest assembleDebug
 
 ### Compilación y actualizaciones en GitHub Actions
 
-El flujo ejecuta las pruebas y genera un APK de publicación **sin firmar**. El artefacto `NetScope-v4.3-unsigned-not-installable` no se puede instalar. Ya no se publica un APK de depuración con una firma nueva como si fuera una actualización.
+El flujo ejecuta las pruebas y genera un APK de publicación **sin firmar**. El artefacto `NetScope-v4.4-unsigned-not-installable` no se puede instalar. Ya no se publica un APK de depuración con una firma nueva como si fuera una actualización.
 
 Para distribuir una actualización sobre el [APK 4.2 publicado](./NetScope_v4.2.apk), hace falta su almacén de claves original. Su certificado tiene la huella SHA-256 `b9df927036e369dcd448b774b760f17a6b5bc9764957dedf78ff98389fe2fd7e`. Si se dispone de ese almacén, el mantenedor puede configurar en **Settings → Secrets and variables → Actions** los secretos `NETSCOPE_KEYSTORE_B64`, `NETSCOPE_STORE_PASSWORD`, `NETSCOPE_KEY_ALIAS` y `NETSCOPE_KEY_PASSWORD`. Conserva el almacén en una copia segura fuera del repositorio. El flujo de `main` solo ofrece el artefacto instalable tras verificar que la firma del APK coincide con el certificado esperado.
 

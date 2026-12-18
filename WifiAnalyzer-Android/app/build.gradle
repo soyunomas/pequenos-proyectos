@@ -10,14 +10,14 @@ android {
         applicationId 'com.soyunomas.wifianalyzer'
         minSdk 26
         targetSdk 35
-        versionCode 16
-        versionName '4.3'
+        versionCode 17
+        versionName '4.4'
     }
 
     buildTypes {
         parallel {
             initWith release
-            applicationIdSuffix '.parallel43'
+            applicationIdSuffix '.parallel44'
             versionNameSuffix '-parallel'
         }
     }

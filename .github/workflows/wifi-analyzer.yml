@@ -56,7 +56,7 @@ jobs:
       - name: Upload unsigned build (not installable)
         uses: actions/upload-artifact@v4
         with:
-          name: NetScope-v4.3-unsigned-not-installable
+          name: NetScope-v4.4-unsigned-not-installable
           path: WifiAnalyzer-Android/app/build/outputs/apk/release/app-release-unsigned.apk
           if-no-files-found: error
       - name: Sign and verify an update for NetScope 4.2
@@ -85,7 +85,7 @@ jobs:
           printf '%s' "$NETSCOPE_KEYSTORE_B64" | base64 --decode > "$keyfile"
           unset NETSCOPE_KEYSTORE_B64
           apksigner="$ANDROID_HOME/build-tools/35.0.0/apksigner"
-          out="$RUNNER_TEMP/NetScope_v4.3.apk"
+          out="$RUNNER_TEMP/NetScope_v4.4.apk"
           "$apksigner" sign --ks "$keyfile" --ks-key-alias "$NETSCOPE_KEY_ALIAS" \
             --ks-pass env:NETSCOPE_STORE_PASSWORD --key-pass env:NETSCOPE_KEY_PASSWORD \
             --out "$out" WifiAnalyzer-Android/app/build/outputs/apk/release/app-release-unsigned.apk
@@ -100,6 +100,6 @@ jobs:
         if: steps.sign.outputs.verified == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: NetScope-v4.3-update-for-4.2
-          path: ${{ runner.temp }}/NetScope_v4.3.apk
+          name: NetScope-v4.4-update-for-4.2
+          path: ${{ runner.temp }}/NetScope_v4.4.apk
           if-no-files-found: error

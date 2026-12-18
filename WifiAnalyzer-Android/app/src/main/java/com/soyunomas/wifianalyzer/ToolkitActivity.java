@@ -101,6 +101,10 @@ public final class ToolkitActivity extends Activity {
     private void showConnection(){
         title("Información de conexión");
         paragraph("Lee los datos que Android expone sobre la interfaz Wi-Fi, incluso si otra red o una VPN es la predeterminada.");
+        Button tools=button("Abrir las nuevas herramientas de diagnóstico",ACCENT);
+        tools.setMinHeight(dp(48));
+        tools.setOnClickListener(v->{tab=1;setup();});
+        content.addView(tools);
         Button refresh=button("Actualizar diagnóstico",ACCENT);
         refresh.setOnClickListener(v->setup());
         content.addView(refresh);
@@ -123,7 +127,22 @@ public final class ToolkitActivity extends Activity {
     }
 
     private void showTests(){
-        title("Diagnóstico bajo demanda");
+        title("Diagnóstico guiado y mediciones");
+        LinearLayout tools=card();
+        addDiagnostic(tools,"¿Por qué no tengo Internet?","Router, DNS y salida HTTPS por Wi-Fi.",
+                new Intent(this,GuidedDiagnosticsActivity.class));
+        addDiagnostic(tools,"Latencia bajo carga","Compara una conexión en reposo y durante una transferencia.",
+                new Intent(this,StabilityActivity.class).putExtra(StabilityActivity.EXTRA_MODE,StabilityActivity.MODE_LOAD));
+        addDiagnostic(tools,"Mapa Wi-Fi por sesiones","Guarda el plano y compara mediciones sobre los mismos puntos.",
+                new Intent(this,HeatmapActivity.class));
+        addDiagnostic(tools,"Grabador de microcortes","Relaciona cortes con cambios de red y señal en una línea de tiempo.",
+                new Intent(this,StabilityActivity.class));
+        addDiagnostic(tools,"Comparar Wi-Fi y datos móviles","Prueba el mismo sitio con cada conexión.",
+                new Intent(this,GuidedDiagnosticsActivity.class).putExtra(GuidedDiagnosticsActivity.EXTRA_MODE,GuidedDiagnosticsActivity.MODE_COMPARE));
+        addDiagnostic(tools,"Aislamiento de invitados","Comprueba la comunicación entre dos móviles con su permiso.",
+                new Intent(this,GuestIsolationActivity.class));
+        content.addView(tools);
+        title("Pruebas rápidas");
         paragraph("Elige una prueba. DNS consulta example.com; HTTPS contacta con www.google.com/generate_204 mediante la red Wi-Fi conectada. Una solicitud puede revelar tu IP pública a ese servidor.");
         LinearLayout box=card();
         box.addView(text("Pruebas de conectividad",17,TEXT,true));
@@ -142,6 +161,16 @@ public final class ToolkitActivity extends Activity {
         help.addView(text("Qué mide",16,ACCENT,true));
         help.addView(text("DNS: tiempo de resolución para el nombre indicado. HTTPS: tiempo total de una petición corta (DNS, conexión TLS y respuesta, según cachés). No es un ping ICMP, un test de velocidad ni un diagnóstico completo de pérdidas de paquetes.",13,MUTED,false));
         content.addView(help);
+    }
+
+    private void addDiagnostic(LinearLayout list,String name,String detail,Intent destination){
+        Button launch=button(name,ACCENT);
+        launch.setMinHeight(dp(48));
+        launch.setOnClickListener(v->startActivity(destination));
+        list.addView(launch,new LinearLayout.LayoutParams(-1,-2));
+        TextView hint=text(detail,13,MUTED,false);
+        hint.setPadding(dp(6),dp(2),dp(6),dp(12));
+        list.addView(hint);
     }
 
     private void runTest(String type){

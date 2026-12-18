@@ -1,4 +1,4 @@
-name: Publish NetScope 4.3 parallel APK
+name: Publish NetScope 4.4 parallel APK
 
 on:
   push:
@@ -11,7 +11,7 @@ permissions:
   contents: read
 
 concurrency:
-  group: netscope-parallel-4-3
+  group: netscope-parallel-4-4
   cancel-in-progress: false
 
 jobs:
@@ -26,7 +26,7 @@ jobs:
         id: existing
         shell: bash
         run: |
-          if [[ -f WifiAnalyzer-Android/NetScope_v4.3_Paralelo.apk ]]; then
+          if [[ -f WifiAnalyzer-Android/NetScope_v4.4_Paralelo.apk ]]; then
             echo "found=true" >> "$GITHUB_OUTPUT"
           fi
       - uses: actions/setup-java@v4
@@ -78,12 +78,12 @@ jobs:
           PREVIEW_STORE_PASSWORD=$(openssl rand -hex 32)
           echo "::add-mask::$PREVIEW_STORE_PASSWORD"
           keytool -genkeypair -keystore "$signing_dir/parallel.p12" -storetype PKCS12 \
-            -storepass:env PREVIEW_STORE_PASSWORD -alias parallel43 -keyalg RSA -keysize 3072 \
-            -validity 10000 -dname 'CN=NetScope 4.3 Paralelo'
+            -storepass:env PREVIEW_STORE_PASSWORD -alias parallel44 -keyalg RSA -keysize 3072 \
+            -validity 10000 -dname 'CN=NetScope 4.4 Paralelo'
           build_tools="$ANDROID_HOME/build-tools/35.0.0"
           source=WifiAnalyzer-Android/app/build/outputs/apk/parallel/app-parallel-unsigned.apk
-          out="$RUNNER_TEMP/NetScope_v4.3_Paralelo.apk"
-          "$build_tools/apksigner" sign --ks "$signing_dir/parallel.p12" --ks-key-alias parallel43 \
+          out="$RUNNER_TEMP/NetScope_v4.4_Paralelo.apk"
+          "$build_tools/apksigner" sign --ks "$signing_dir/parallel.p12" --ks-key-alias parallel44 \
             --ks-pass env:PREVIEW_STORE_PASSWORD --out "$out" "$source"
           bash WifiAnalyzer-Android/scripts/verify_parallel_apk.sh "$build_tools" "$out"
           echo "built=true" >> "$GITHUB_OUTPUT"
@@ -91,8 +91,8 @@ jobs:
         if: steps.sign.outputs.built == 'true'
         uses: actions/upload-artifact@v4
         with:
-          name: NetScope-v4.3-Paralelo
-          path: ${{ runner.temp }}/NetScope_v4.3_Paralelo.apk
+          name: NetScope-v4.4-Paralelo
+          path: ${{ runner.temp }}/NetScope_v4.4_Paralelo.apk
           if-no-files-found: error
 
   publish:
@@ -105,19 +105,19 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with:
-          name: NetScope-v4.3-Paralelo
+          name: NetScope-v4.4-Paralelo
           path: preview-out
       - name: Publish direct APK without replacing any existing APK
         shell: bash
         run: |
           set -euo pipefail
-          apk=NetScope_v4.3_Paralelo.apk
+          apk=NetScope_v4.4_Paralelo.apk
           target="WifiAnalyzer-Android/$apk"
           test ! -e "$target"
           cp "preview-out/$apk" "$target"
-          (cd WifiAnalyzer-Android && sha256sum "$apk" > NetScope_v4.3_Paralelo.sha256)
+          (cd WifiAnalyzer-Android && sha256sum "$apk" > NetScope_v4.4_Paralelo.sha256)
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
-          git add -- "$target" WifiAnalyzer-Android/NetScope_v4.3_Paralelo.sha256
-          git commit -m 'Publish NetScope 4.3 parallel APK [skip ci]'
+          git add -- "$target" WifiAnalyzer-Android/NetScope_v4.4_Paralelo.sha256
+          git commit -m 'Publish NetScope 4.4 parallel APK [skip ci]'
           git push origin HEAD:refs/heads/main
