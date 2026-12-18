@@ -2,6 +2,15 @@
 
 Suite Android nativa para estudiar redes Wi-Fi próximas y diagnosticar una conexión. **Sin cuenta, telemetría ni rastreadores.** Código independiente de aplicaciones comerciales.
 
+## NetScope 4.4.1 — correcciones de la Suite experta
+
+[Descargar NetScope 4.4.1 (APK)](https://raw.githubusercontent.com/soyunomas/pequenos-proyectos/main/WifiAnalyzer-Android/NetScope_v4.4.1.apk). El nombre que aparece en Android vuelve a ser **NetScope**. Esta descarga conserva un identificador de instalación separado: no sustituye ni migra datos de las ediciones anteriores.
+
+- **UDP**: campos separados para IPv4 privada, puerto y mensaje, con validación antes del envío.
+- **SMB**: pide la IPv4 privada del servidor. Comprueba SMB2 sin credenciales; no enumera carpetas compartidas.
+- **WebSocket**: ejemplo actualizado al servidor público de eco de Postman. No envíes datos privados a un servicio de prueba.
+- **MTU**: distingue la MTU de la interfaz Wi-Fi de la MTU de la ruta. Si el dispositivo no admite sondas IPv4 DF, no da una cifra de ruta estimada.
+
 ## NetScope 4.4 — seis herramientas de diagnóstico
 
 En **Diagnóstico → Pruebas**:
@@ -198,7 +207,7 @@ gradle --no-daemon testDebugUnitTest assembleDebug
 
 ### Compilación y actualizaciones en GitHub Actions
 
-El flujo ejecuta las pruebas y genera un APK de publicación **sin firmar**. El artefacto `NetScope-v4.4-unsigned-not-installable` no se puede instalar. Ya no se publica un APK de depuración con una firma nueva como si fuera una actualización.
+El flujo ejecuta las pruebas y genera un APK de publicación **sin firmar**. El artefacto `NetScope-v4.4.1-unsigned-not-installable` no se puede instalar. Ya no se publica un APK de depuración con una firma nueva como si fuera una actualización.
 
 Para distribuir una actualización sobre el [APK 4.2 publicado](./NetScope_v4.2.apk), hace falta su almacén de claves original. Su certificado tiene la huella SHA-256 `b9df927036e369dcd448b774b760f17a6b5bc9764957dedf78ff98389fe2fd7e`. Si se dispone de ese almacén, el mantenedor puede configurar en **Settings → Secrets and variables → Actions** los secretos `NETSCOPE_KEYSTORE_B64`, `NETSCOPE_STORE_PASSWORD`, `NETSCOPE_KEY_ALIAS` y `NETSCOPE_KEY_PASSWORD`. Conserva el almacén en una copia segura fuera del repositorio. El flujo de `main` solo ofrece el artefacto instalable tras verificar que la firma del APK coincide con el certificado esperado.
 

@@ -19,11 +19,10 @@ public final class FieldServices{
   return ip;
  }
  private static String udp(Network net,String raw)throws Exception{
-  String[] p=raw.trim().split("\\|",2),host=p[0].split(":",2);
-  if(host.length!=2)throw new IllegalArgumentException("Formato: IP:puerto|texto");
-  String ip=local(host[0]);int port=PortCatalog.parse(host[1]);
-  byte[] sent=(p.length>1?p[1]:"").getBytes(StandardCharsets.UTF_8);
-  if(sent.length>512)throw new IllegalArgumentException("Máximo 512 bytes");
+  String[] p=raw.split("\\|",2),host=p[0].split(":",2);
+  if(host.length!=2)throw new IllegalArgumentException("Indica la IPv4 privada y el puerto UDP.");
+  String ip=ExpertToolInput.localIpv4(host[0]);int port=ExpertToolInput.udpPort(host[1]);
+  byte[] sent=ExpertToolInput.udpPayload(p.length>1?p[1]:"");
   try(DatagramSocket socket=new DatagramSocket(null)){
    socket.bind(new InetSocketAddress(0));net.bindSocket(socket);socket.setSoTimeout(1800);
    socket.send(new DatagramPacket(sent,sent.length,InetAddress.getByName(ip),port));
@@ -63,7 +62,7 @@ public final class FieldServices{
   }finally{conn.disconnect();}
  }
  private static String smb(Network net,String raw)throws Exception{
-  String ip=local(raw.trim());
+  String ip=ExpertToolInput.localIpv4(raw);
   byte[] header=new byte[64];header[0]=(byte)254;header[1]='S';header[2]='M';header[3]='B';
   header[4]=64;header[14]=1;header[36]=1;
   byte[] negotiate=new byte[40];negotiate[0]=36;negotiate[2]=2;negotiate[8]=1;

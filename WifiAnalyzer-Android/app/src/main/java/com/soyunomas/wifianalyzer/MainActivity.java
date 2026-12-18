@@ -299,6 +299,15 @@ public final class MainActivity extends Activity {
         TextView name=text("NetScope",25,TEXT,true);
         name.setLetterSpacing(-0.02f);
         header.addView(name,new LinearLayout.LayoutParams(0,dp(49),1));
+        try {
+            String version=getPackageManager().getPackageInfo(getPackageName(),0).versionName;
+            if(version!=null&&!version.isEmpty()){
+                TextView versionLabel=text(version,12,MUTED,false);
+                versionLabel.setContentDescription("Versión "+version);
+                versionLabel.setPadding(0,0,dp(10),0);
+                header.addView(versionLabel);
+            }
+        } catch(android.content.pm.PackageManager.NameNotFoundException ignored){}
         Button export=button("⇧",ACCENT);
         export.setTextSize(20);
         export.setContentDescription("Exportar datos Wi-Fi");

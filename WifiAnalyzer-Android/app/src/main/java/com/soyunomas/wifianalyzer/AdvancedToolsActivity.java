@@ -11,6 +11,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.text.InputType;
 import android.view.Gravity;
 import android.view.View;
 import android.view.WindowInsets;
@@ -176,12 +177,9 @@ public final class AdvancedToolsActivity extends Activity {
             startActivity(page);
             return;
         }
-        EditText field=new EditText(this);
-        field.setSingleLine(true);
+        if(tool.id==39){askUdp(tool);return;}
+        EditText field=toolField(tool.hint,InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);
         field.setText(tool.defaultValue);
-        field.setHint(tool.hint);
-        field.setTextColor(TEXT);
-        field.setHintTextColor(MUTED);
         String message=tool.description;
         if(tool.id==1||tool.id==2||tool.id==3||tool.id==4)
             message+="\nAndroid no garantiza ICMP ni binarios traceroute/MTR.";
@@ -195,7 +193,8 @@ public final class AdvancedToolsActivity extends Activity {
             message+="\nGuarda solo el inventario local. Algunos equipos pueden no responder.";
         if(tool.id==26)message+="\nNo incluye ARP raw: únicamente equipos que contesten anuncios multicast.";
         if(tool.id==34)message+="\nAD es una afirmación del servidor DNS, no validación DNSSEC local.";
-        if(tool.id==42)message+="\nSolo negociación SMB2 sin autenticación; los shares requieren sesión.";
+        if(tool.id==42)message+="\nIntroduce la IPv4 privada del equipo que ofrece SMB. Se comprueba el puerto 445 sin iniciar sesión ni listar carpetas.";
+        if(tool.id==44)message+="\nURL ws:// o wss://, seguida opcionalmente de | y el mensaje. El ejemplo usa el servidor público de eco de Postman; no le envíes datos privados.";
         if(tool.id==45)message+="\nSe comprueba HTTP/2 mediante ALPN y anuncio HTTP/3; no se establece QUIC.";
         if(tool.id==25){
             new AlertDialog.Builder(this).setTitle("Informe técnico")
@@ -207,11 +206,59 @@ public final class AdvancedToolsActivity extends Activity {
         }
         AlertDialog.Builder dialog=new AlertDialog.Builder(this)
             .setTitle(tool.title).setMessage(message);
-        if(!tool.defaultValue.isEmpty()||tool.id==1||tool.id==5||tool.id==18)
+        if(tool.acceptsInput())
             dialog.setView(field);
-        dialog.setPositiveButton("Ejecutar",(d,w)->runTool(tool,
-            tool.defaultValue.isEmpty()?"":field.getText().toString().trim()));
-        dialog.setNegativeButton("Cancelar",null).show();
+        AlertDialog form=dialog.setPositiveButton("Ejecutar",null)
+            .setNegativeButton("Cancelar",null).create();
+        form.setOnShowListener(d->form.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            String input=tool.acceptsInput()?field.getText().toString().trim():"";
+            if(tool.id==42){
+                try{input=ExpertToolInput.localIpv4(input);}
+                catch(IllegalArgumentException invalid){field.setError(invalid.getMessage());return;}
+            }
+            if(tool.id==44&&input.isEmpty()){field.setError("Introduce una URL ws:// o wss://.");return;}
+            form.dismiss();
+            runTool(tool,input);
+        }));
+        form.show();
+    }
+
+    private EditText toolField(String hint,int type){
+        EditText field=new EditText(this);
+        field.setSingleLine(true);
+        field.setInputType(type);
+        field.setHint(hint);
+        field.setTextColor(TEXT);
+        field.setHintTextColor(MUTED);
+        return field;
+    }
+
+    private void askUdp(ToolCatalog.Tool tool){
+        LinearLayout fields=column();
+        fields.setPadding(dp(20),dp(6),dp(20),dp(6));
+        EditText address=toolField("IPv4 privada del equipo",InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_URI);
+        EditText port=toolField("Puerto UDP (1–65535)",InputType.TYPE_CLASS_NUMBER);
+        EditText payload=toolField("Mensaje de texto (opcional)",InputType.TYPE_CLASS_TEXT);
+        fields.addView(address);
+        fields.addView(port);
+        fields.addView(payload);
+        AlertDialog form=new AlertDialog.Builder(this).setTitle(tool.title)
+            .setMessage("Indica el equipo y puerto que esperas que respondan. El silencio no demuestra que el puerto esté cerrado.")
+            .setView(fields).setPositiveButton("Enviar",null).setNegativeButton("Cancelar",null).create();
+        form.setOnShowListener(d->form.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+            final String host;
+            final int targetPort;
+            String message=payload.getText().toString();
+            try{host=ExpertToolInput.localIpv4(address.getText().toString());}
+            catch(IllegalArgumentException invalid){address.setError(invalid.getMessage());return;}
+            try{targetPort=ExpertToolInput.udpPort(port.getText().toString());}
+            catch(IllegalArgumentException invalid){port.setError(invalid.getMessage());return;}
+            try{ExpertToolInput.udpPayload(message);}
+            catch(IllegalArgumentException invalid){payload.setError(invalid.getMessage());return;}
+            form.dismiss();
+            runTool(tool,ExpertToolInput.udp(host,Integer.toString(targetPort),message));
+        }));
+        form.show();
     }
 
     private void runTool(ToolCatalog.Tool tool,String input){
@@ -240,6 +287,7 @@ public final class AdvancedToolsActivity extends Activity {
             String result;
             try{result=ToolEngine.execute(getApplicationContext(),tool.id,input);}
             catch(InterruptedException e){result="Prueba detenida.";}
+            catch(IllegalArgumentException e){result=e.getMessage()==null?"Revisa los datos de la prueba.":e.getMessage();}
             catch(Exception e){result="Error: "+e.getClass().getSimpleName()+"\n"+e.getMessage();}
             final String completed=result;
             handler.post(()->{

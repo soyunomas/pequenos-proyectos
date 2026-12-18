@@ -13,6 +13,8 @@ public final class ToolCatalog {
         Tool(int id,String group,String title,String description,String hint,String defaultValue){
             this.id=id;this.group=group;this.title=title;this.description=description;this.hint=hint;this.defaultValue=defaultValue;
         }
+        // Some tools require a destination but intentionally have no preset.
+        public boolean acceptsInput(){return !defaultValue.isEmpty()||id==38||id==39||id==42;}
     }
     public static final List<Tool> ALL=Collections.unmodifiableList(Arrays.asList(
         new Tool(1,"Conectividad","Ping / alcanzabilidad","ICMP cuando el sistema lo permite; alternativa de alcanzabilidad Android.","Host o IP","1.1.1.1"),
@@ -53,12 +55,12 @@ public final class ToolCatalog {
         new Tool(36,"Internet","Diagnóstico NAT STUN","Consulta Binding y dirección pública/puerto reflejados por un servidor STUN.","Servidor STUN:puerto","stun.l.google.com:19302"),
         new Tool(37,"Descubrimiento","Inspector UPnP IGD","Localiza un IGD y consulta WANIPConnection mediante SOAP de solo lectura.","Servicio SSDP","urn:schemas-upnp-org:device:InternetGatewayDevice:1"),
         new Tool(38,"Internet","PCP / NAT-PMP","Sondea PCP ANNOUNCE y consulta la IP externa NAT-PMP sin crear mapeos.","Puerta de enlace LAN",""),
-        new Tool(39,"Servicios","Inspector UDP","Envía un datagrama corto y lee la respuesta sin confundir silencio con cerrado.","IP:puerto|texto",""),
+        new Tool(39,"Servicios","Inspector UDP","Envía un datagrama a una IP privada y un puerto indicados.","IPv4 privada del destinatario",""),
         new Tool(40,"Dispositivos","Inspector de impresoras IPP","Consulta Get-Printer-Attributes de impresoras de la LAN.","URL IPP local","ipp://192.168.1.10:631/ipp/print"),
         new Tool(41,"Dispositivos","Descubrimiento ONVIF","Busca cámaras mediante WS-Discovery y muestra XAddrs anunciados.","Sin parámetros",""),
-        new Tool(42,"Dispositivos","Explorador SMB","Negociación SMB2 y capacidades anunciadas; enumeración requiere sesión SMB.","IP servidor LAN",""),
+        new Tool(42,"Dispositivos","Comprobar SMB","Negocia SMB2 sin iniciar sesión ni listar carpetas.","IPv4 privada del servidor SMB",""),
         new Tool(43,"Servicios","Inspector SSH","Lee banner SSH y listado de algoritmos KEXINIT sin iniciar sesión.","IP:puerto","192.168.1.1:22"),
-        new Tool(44,"Servicios","Cliente WebSocket","Conexión ws/wss con handshake y mensaje texto delimitado.","URL|texto","wss://echo.websocket.events|NetScope"),
+        new Tool(44,"Servicios","Cliente WebSocket","Conexión ws/wss con handshake y mensaje texto delimitado.","URL|texto","wss://ws.postman-echo.com/raw|NetScope"),
         new Tool(45,"Servicios","HTTP/2 y HTTP/3","Consulta ALPN TLS y cabeceras Alt-Svc; HTTP/3 requiere cliente QUIC.","URL HTTPS","https://www.cloudflare.com")
     ));
     public static Tool get(int id){

@@ -39,7 +39,7 @@ public final class LocalTools {
             case 13:return ssdp(net,argument);
             case 14:return snmp(net,argument);
             case 15:return wol(net,argument);
-            case 21:return mtu(ctx,argument);
+            case 21:return mtu(ctx,net,argument);
             case 22:return ntp(net,argument);
             case 23:return dhcp(ctx);
             default:throw new IllegalArgumentException("Herramienta local incorrecta");
@@ -367,20 +367,77 @@ public final class LocalTools {
         return "Paquete Wake-on-LAN de 102 bytes enviado por UDP/9 a la MAC "+mac+
             "\nNo garantiza que el dispositivo despierte: requiere WoL habilitado, cableado y compatibilidad del router.";
     }
-    private static String mtu(Context ctx,String domain)throws Exception{
-        ConnectivityManager cm=(ConnectivityManager)ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
-        NetworkDiagnostics.Snapshot snap=NetworkDiagnostics.capture(ctx);
-        LinkProperties props=cm==null||snap.network==null?null:cm.getLinkProperties(snap.network);
-        int mtu=props==null?0:props.getMtu();
-        StringBuilder s=new StringBuilder("MTU de interfaz: "+(mtu>0?mtu+" bytes":"no informada")+
-            "\nPath MTU requiere sondas DF / ICMP que Android no garantiza en aplicaciones sin root.\n");
-        String binary=findExecutable("ping");
-        if(binary!=null&&mtu>28){
-            String cmd=runNative(Arrays.asList(binary,"-c","1","-W","2","-M","do","-s",
-                Integer.toString(mtu-28),host(domain)),4200);
-            s.append("\nSonda ICMP IPv4 con DF (si el ejecutable la acepta):\n").append(cmd);
-        }else s.append("\nNo existe un ejecutable ICMP con capacidad DF disponible.");
-        return s.toString();
+    private static String mtu(Context ctx, Network net, String domain) throws InterruptedException {
+        ConnectivityManager manager = (ConnectivityManager) ctx.getSystemService(Context.CONNECTIVITY_SERVICE);
+        LinkProperties properties = manager == null ? null : manager.getLinkProperties(net);
+        String interfaceName = properties == null ? null : properties.getInterfaceName();
+        MtuReadings.Reading link = MtuReadings.interfaceMtu(properties == null ? 0 : properties.getMtu(),
+                interfaceName, name -> {
+                    NetworkInterface selected = NetworkInterface.getByName(name);
+                    return selected == null ? 0 : selected.getMTU();
+                });
+        StringBuilder report = new StringBuilder("MTU de la interfaz Wi-Fi");
+        if (MtuReadings.usableInterface(interfaceName)) report.append(" (").append(interfaceName).append(")");
+        report.append(": ");
+        if (link.source == MtuReadings.Source.UNAVAILABLE) report.append("no disponible en Android");
+        else report.append(link.bytes).append(" bytes · ")
+                .append(link.source == MtuReadings.Source.LINK_PROPERTIES ? "configuración del enlace" : "lectura de la interfaz del sistema");
+        report.append("\n\nMTU de la ruta (IPv4): ");
+        if (!MtuReadings.usableInterface(interfaceName)) {
+            return report.append("no medida. No se pudo identificar la interfaz Wi-Fi para fijar la sonda.").toString();
+        }
+        Network active = manager.getActiveNetwork();
+        NetworkCapabilities activeCaps = active == null ? null : manager.getNetworkCapabilities(active);
+        if (activeCaps != null && activeCaps.hasTransport(NetworkCapabilities.TRANSPORT_VPN)) {
+            return report.append("no medida mientras la VPN está activa.").toString();
+        }
+
+        String binary = findExecutable("ping");
+        if (binary == null) return report.append("no medida. Android no expone un ejecutable ping a la app.").toString();
+        int payload = MtuReadings.ipv4EchoPayload(link.bytes);
+        if (payload < 0) return report.append("no medida. Falta una MTU de interfaz válida para dimensionar el paquete.").toString();
+
+        Inet4Address destination = null;
+        try {
+            for (InetAddress address : net.getAllByName(host(domain))) {
+                if (address instanceof Inet4Address && !address.isAnyLocalAddress() && !address.isLoopbackAddress()
+                        && !address.isMulticastAddress() && !"255.255.255.255".equals(address.getHostAddress())) {
+                    destination = (Inet4Address) address;
+                    break;
+                }
+            }
+        } catch (UnknownHostException missing) {
+            return report.append("no medida. El destino no se pudo resolver por la Wi-Fi seleccionada.").toString();
+        }
+        if (destination == null) return report.append("no medida. El destino no ofrece una IPv4 unicast.").toString();
+
+        String response;
+        try {
+            response = runNative(Arrays.asList(binary, "-n", "-c", "1", "-W", "2", "-I", interfaceName,
+                    "-M", "do", "-s", Integer.toString(payload), destination.getHostAddress()), 4200);
+        } catch (InterruptedException stopped) {
+            throw stopped;
+        } catch (Exception unavailable) {
+            return report.append("no medida. Android no permitió iniciar la sonda ICMP.").toString();
+        }
+        switch (MtuReadings.classify(response)) {
+            case REPLIED:
+                report.append("al menos ").append(link.bytes)
+                        .append(" bytes en el envío a ").append(destination.getHostAddress())
+                        .append(". Respondió a un paquete IPv4 con DF; no es una búsqueda del máximo.");
+                break;
+            case UNSUPPORTED:
+                report.append("no medida. El ping del sistema no permite DF, fijar la interfaz o ejecutar ICMP en esta configuración.");
+                break;
+            case TOO_LARGE:
+                report.append("no determinada. Se informó que el paquete DF de ").append(link.bytes)
+                        .append(" bytes era demasiado grande; una sonda no determina el máximo de la ruta.");
+                break;
+            default:
+                report.append("no determinada. No hubo una respuesta válida a la sonda DF de ")
+                        .append(link.bytes).append(" bytes. El silencio no demuestra un problema de MTU.");
+        }
+        return report.toString();
     }
     private static String ntp(Network net,String hostname)throws Exception{
         InetAddress ip=resolve(net,hostname);
