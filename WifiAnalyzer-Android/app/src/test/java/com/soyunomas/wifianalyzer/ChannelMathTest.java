@@ -33,6 +33,51 @@ public class ChannelMathTest {
         assertTrue(result.get(0).score > result.get(result.size() - 1).score);
     }
 
+    private static ChannelMath.Recommendation recommendation(NetworkEntry entry, int channel) {
+        for (ChannelMath.Recommendation result : ChannelMath.recommendations(
+                Collections.singletonList(entry.observation()), entry.band)) {
+            if (result.channel == channel) return result;
+        }
+        throw new AssertionError("Missing channel " + channel);
+    }
+
+    @Test public void wideChannelUsesReportedCenterWithoutChangingPrimaryChannel() {
+        NetworkEntry entry = new NetworkEntry("Test", "aa", "WPA2", "Wi-Fi 5",
+                5240, -45, 80, false, 5210, 0, false);
+        assertEquals(48, entry.channel);
+        assertEquals(5210, entry.segments.get(0).mhz);
+        ChannelMath.Recommendation channel36 = recommendation(entry, 36);
+        assertEquals(1, channel36.conflicts);
+        assertTrue(channel36.score < 100);
+    }
+
+    @Test public void nonContiguousChannelUsesBothSegmentsButLeavesTheGapFree() {
+        NetworkEntry entry = new NetworkEntry("Test", "bb", "WPA2", "Wi-Fi 5",
+                5180, -45, 160, false, 5210, 5530, true);
+        assertEquals(2, entry.segments.size());
+        assertEquals(80, entry.segments.get(1).width);
+        assertEquals(1, recommendation(entry, 36).conflicts);
+        assertEquals(1, recommendation(entry, 100).conflicts);
+        assertEquals(0, recommendation(entry, 60).conflicts);
+    }
+
+    @Test public void missingWideCenterFallsBackToKnownPrimaryOnly() {
+        NetworkEntry entry = new NetworkEntry("Test", "cc", "WPA2", "Wi-Fi 5",
+                5240, -45, 80, false, 0, 0, false);
+        assertEquals(1, entry.segments.size());
+        assertEquals(5240, entry.segments.get(0).mhz);
+        assertEquals(20, entry.segments.get(0).width);
+    }
+
+    @Test public void sixGhzUltraWideChannelKeepsItsWidthAndReportedCenter() {
+        NetworkEntry entry = new NetworkEntry("Test", "dd", "WPA3", "Wi-Fi 7",
+                5955, -45, 320, false, 6105, 0, false);
+        assertEquals(1, entry.channel);
+        assertEquals(6105, entry.segments.get(0).mhz);
+        assertEquals(320, entry.segments.get(0).width);
+        assertEquals(1, recommendation(entry, 53).conflicts);
+    }
+
     @Test public void strengthIsClamped() {
         assertEquals(100, ChannelMath.quality(-25));
         assertEquals(0, ChannelMath.quality(-110));

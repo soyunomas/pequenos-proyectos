@@ -218,7 +218,8 @@ public final class MainActivity extends Activity {
                 int width = width(s.channelWidth);
                 boolean connected = activeBssid != null && activeBssid.equalsIgnoreCase(s.BSSID);
                 NetworkEntry n = new NetworkEntry(s.SSID, s.BSSID, security(s.capabilities),
-                    standard(s), s.frequency, s.level, width, connected);
+                    standard(s), s.frequency, s.level, width, connected, s.centerFreq0, s.centerFreq1,
+                    s.channelWidth == ScanResult.CHANNEL_WIDTH_80MHZ_PLUS_MHZ);
                 networks.add(n);
                 survey.add(n,s.timestamp,System.currentTimeMillis());
                 long age=Math.max(0,(android.os.SystemClock.elapsedRealtimeNanos()/1000-s.timestamp)/1000);
@@ -242,7 +243,9 @@ public final class MainActivity extends Activity {
         switch (w) {
             case ScanResult.CHANNEL_WIDTH_40MHZ: return 40;
             case ScanResult.CHANNEL_WIDTH_80MHZ: return 80;
-            case ScanResult.CHANNEL_WIDTH_160MHZ: return 160;
+            case ScanResult.CHANNEL_WIDTH_160MHZ:
+            case ScanResult.CHANNEL_WIDTH_80MHZ_PLUS_MHZ: return 160;
+            case ScanResult.CHANNEL_WIDTH_320MHZ: return 320;
             default: return 20;
         }
     }
@@ -622,7 +625,7 @@ public final class MainActivity extends Activity {
             if(expanded){
                 LinearLayout extra=column();extra.setPadding(dp(13),0,dp(11),dp(12));
                 extra.addView(text("BSSID: "+n.bssid,12,MUTED,false));
-                extra.addView(text("Frecuencia "+n.mhz+" MHz · Ancho "+n.width+" MHz · "+n.standard,12,MUTED,false));
+                extra.addView(text("Frecuencia "+n.mhz+" MHz · Ancho "+(n.split?"80+80":Integer.toString(n.width))+" MHz · "+n.standard,12,MUTED,false));
                 extra.addView(text("Intensidad de señal, no velocidad de Internet.",11,MUTED,false));
                 extra.addView(new SignalBar(this,ChannelMath.quality(n.dbm),ACCENT),
                     new LinearLayout.LayoutParams(-1,dp(15)));
@@ -746,7 +749,7 @@ public final class MainActivity extends Activity {
         content.addView(text("Estimación orientativa por señal y solapamiento. No mide interferencias no Wi-Fi, ruido ni rendimiento real; tu router y la normativa local determinan los canales disponibles.",12,MUTED,false));
         int[] bands=band==ChannelMath.BAND_ALL ? new int[]{ChannelMath.BAND_24,ChannelMath.BAND_5,ChannelMath.BAND_6}:new int[]{band};
         ArrayList<ChannelMath.Observation> obs=new ArrayList<>();
-        for(NetworkEntry n:networks)obs.add(new ChannelMath.Observation(n.mhz,n.dbm,n.width));
+        for(NetworkEntry n:networks)obs.add(n.observation());
         for(int b:bands){
             LinearLayout card=card();
             card.addView(text(ChannelMath.bandLabel(b),17,TEXT,true));
@@ -884,32 +887,35 @@ public final class MainActivity extends Activity {
             for(NetworkEntry n:networks){
                 SpectrumColorAllocator.Style style=colors.style(n.bssid);
                 int color=style.color;
-                float center=map(n.mhz,fMin,fMax,left,right);
-                float half=Math.max(10,n.width/2f);
-                float x0=map(n.mhz-half,fMin,fMax,left,right);
-                float x1=map(n.mhz+half,fMin,fMax,left,right);
                 float peak=map(Math.max(-100,Math.min(-30,n.dbm)),-100,-30,bottom,top);
-                android.graphics.Path path=new android.graphics.Path();
-                path.moveTo(x0,bottom);
-                path.cubicTo(x0+(center-x0)*.55f,peak,center-(center-x0)*.25f,peak,center,peak);
-                path.cubicTo(center+(x1-center)*.25f,peak,x1-(x1-center)*.55f,peak,x1,bottom);
-                paint.setStyle(Paint.Style.STROKE);
-                paint.setPathEffect(style.linePattern==0?null:
-                    new android.graphics.DashPathEffect(
-                        style.linePattern==1?new float[]{dp(7),dp(4)}:
-                        style.linePattern==2?new float[]{dp(2),dp(4)}:
-                            new float[]{dp(12),dp(4),dp(2),dp(4)},0));
-                paint.setStrokeWidth(dp(n.bssid.equals(focus)?3.6f:2));
-                paint.setColor(color);
-                paint.setAlpha(!focus.isEmpty()&&!focus.equals(n.bssid)?55:255);
-                canvas.drawPath(path,paint);
-                paint.setPathEffect(null);
-                paint.setStyle(Paint.Style.FILL);paint.setAlpha(255);
+                for(ChannelMath.Segment segment:n.segments){
+                    float center=map(segment.mhz,fMin,fMax,left,right);
+                    float half=segment.width/2f;
+                    float x0=map(segment.mhz-half,fMin,fMax,left,right);
+                    float x1=map(segment.mhz+half,fMin,fMax,left,right);
+                    android.graphics.Path path=new android.graphics.Path();
+                    path.moveTo(x0,bottom);
+                    path.cubicTo(x0+(center-x0)*.55f,peak,center-(center-x0)*.25f,peak,center,peak);
+                    path.cubicTo(center+(x1-center)*.25f,peak,x1-(x1-center)*.55f,peak,x1,bottom);
+                    paint.setStyle(Paint.Style.STROKE);
+                    paint.setPathEffect(style.linePattern==0?null:
+                        new android.graphics.DashPathEffect(
+                            style.linePattern==1?new float[]{dp(7),dp(4)}:
+                            style.linePattern==2?new float[]{dp(2),dp(4)}:
+                                new float[]{dp(12),dp(4),dp(2),dp(4)},0));
+                    paint.setStrokeWidth(dp(n.bssid.equals(focus)?3.6f:2));
+                    paint.setColor(color);
+                    paint.setAlpha(!focus.isEmpty()&&!focus.equals(n.bssid)?55:255);
+                    canvas.drawPath(path,paint);
+                    paint.setPathEffect(null);
+                    paint.setStyle(Paint.Style.FILL);paint.setAlpha(255);
+                }
                 if(n.bssid.equals(focus)){
                     paint.setColor(color);paint.setTextSize(dp(11));
                     String caption=style.number+" · "+n.ssid;
                     String name=caption.length()>15?caption.substring(0,15)+"…":caption;
-                    canvas.drawText(name,Math.max(left,Math.min(right-dp(95),center-dp(40))),
+                    float labelCenter=map(n.segments.get(0).mhz,fMin,fMax,left,right);
+                    canvas.drawText(name,Math.max(left,Math.min(right-dp(95),labelCenter-dp(40))),
                         Math.max(dp(13),peak-dp(9)),paint);
                 }
             }

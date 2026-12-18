@@ -2,6 +2,11 @@
 
 Suite Android nativa para estudiar redes Wi-Fi próximas y diagnosticar una conexión. **Sin cuenta, telemetría ni rastreadores.** Código independiente de aplicaciones comerciales.
 
+## NetScope 4.3 — ocupación de canales
+
+- El gráfico y la recomendación usan el centro real que informa Android, sin cambiar el canal primario que se muestra en la lista.
+- Se distinguen dos tramos de 80 MHz en redes 80+80 y se admite 320 MHz. Cuando Android no informa un centro utilizable, solo se representa el tramo primario conocido de 20 MHz.
+
 ## NetScope 4.2 — interfaz grafito
 
 Rediseño de las nueve actividades: fondo oscuro, tarjetas con borde fino, acentos azul/cian, estados verde y ámbar, gráficos adaptados y navegación inferior fija con iconos vectoriales. El panel principal se desplaza completo. Se mantienen los diagnósticos, permisos y datos originales; no se añaden métricas simuladas. El mapa de cobertura conserva los colores RSSI y el plano importado.
@@ -174,5 +179,10 @@ python3 scripts/update_oui.py
 gradle --no-daemon testDebugUnitTest assembleDebug
 ```
 
-GitHub Actions ejecuta los tests y publica el APK de depuración en `WifiAnalyzer-Android/NetScope_v4.2.apk` al finalizar correctamente. El APK debug es instalable, pero no está firmado para distribución Play Store; la firma de publicación requiere una clave propia.
-\n**Instalación de APK debug:** GitHub Actions puede generar firmas de depuración diferentes entre ejecuciones. Si Android indica conflicto de firma al actualizar, desinstala antes la versión antigua (se borrarán sus preferencias locales). Para actualizaciones permanentes sin perder datos, hay que configurar una clave de firma estable y privada.\n
+### Compilación y actualizaciones en GitHub Actions
+
+El flujo ejecuta las pruebas y genera un APK de publicación **sin firmar**. El artefacto `NetScope-v4.3-unsigned-not-installable` no se puede instalar. Ya no se publica un APK de depuración con una firma nueva como si fuera una actualización.
+
+Para distribuir una actualización sobre el [APK 4.2 publicado](./NetScope_v4.2.apk), hace falta su almacén de claves original. Su certificado tiene la huella SHA-256 `b9df927036e369dcd448b774b760f17a6b5bc9764957dedf78ff98389fe2fd7e`. Si se dispone de ese almacén, el mantenedor puede configurar en **Settings → Secrets and variables → Actions** los secretos `NETSCOPE_KEYSTORE_B64`, `NETSCOPE_STORE_PASSWORD`, `NETSCOPE_KEY_ALIAS` y `NETSCOPE_KEY_PASSWORD`. Conserva el almacén en una copia segura fuera del repositorio. El flujo de `main` solo ofrece el artefacto instalable tras verificar que la firma del APK coincide con el certificado esperado.
+
+Si no se conserva la clave original, una firma nueva no actualiza la instalación 4.2. No desinstales solo para probar un APK: se perderían los datos locales. Puedes exportar redes e historial (CSV/JSON, según la vista) y mapas (PNG), pero esos archivos no restauran los favoritos ni constituyen una copia completa.

@@ -57,14 +57,49 @@ public final class ChannelMath {
         return "Débil";
     }
 
-    public static final class Observation {
+    public static final class Segment {
         public final int mhz;
-        public final int dbm;
         public final int width;
-        public Observation(int mhz, int dbm, int width) {
+
+        Segment(int mhz, int width) {
             this.mhz = mhz;
-            this.dbm = dbm;
             this.width = Math.max(20, width);
+        }
+    }
+
+    /** ScanResult.frequency is the primary 20 MHz channel, not the wide channel center. */
+    static List<Segment> occupiedSegments(int primary, int width, int center0, int center1, boolean split) {
+        Segment primaryOnly = new Segment(primary, 20);
+        if (width <= 20) return Collections.singletonList(primaryOnly);
+        int segmentWidth = split ? 80 : width;
+        boolean primaryInFirst = containsPrimary(primary, center0, segmentWidth);
+        boolean primaryInSecond = split && containsPrimary(primary, center1, segmentWidth);
+        if (!primaryInFirst && !primaryInSecond) return Collections.singletonList(primaryOnly);
+
+        int first = primaryInFirst ? center0 : center1;
+        int other = primaryInFirst ? center1 : center0;
+        Segment primarySegment = new Segment(first, segmentWidth);
+        if (split && band(other) == band(primary) && Math.abs(first - other) >= segmentWidth) {
+            return Collections.unmodifiableList(Arrays.asList(primarySegment, new Segment(other, segmentWidth)));
+        }
+        return Collections.singletonList(primarySegment);
+    }
+
+    private static boolean containsPrimary(int primary, int center, int width) {
+        return center > 0 && band(center) == band(primary) && Math.abs(center - primary) < width / 2;
+    }
+
+    public static final class Observation {
+        final int dbm;
+        final List<Segment> segments;
+
+        public Observation(int center, int dbm, int width) {
+            this(dbm, Collections.singletonList(new Segment(center, width)));
+        }
+
+        Observation(int dbm, List<Segment> segments) {
+            this.dbm = dbm;
+            this.segments = segments;
         }
     }
 
@@ -96,9 +131,12 @@ public final class ChannelMath {
             double interference = 0;
             int conflicts = 0;
             for (Observation n : observations) {
-                if (band(n.mhz) != band) continue;
-                double halfWidth = Math.max(20, n.width) / 2.0 + 10.0;
-                double proximity = Math.max(0, 1 - Math.abs(n.mhz - mhz) / halfWidth);
+                double proximity = 0;
+                for (Segment segment : n.segments) {
+                    if (band(segment.mhz) != band) continue;
+                    double halfWidth = segment.width / 2.0 + 10.0;
+                    proximity = Math.max(proximity, 1 - Math.abs(segment.mhz - mhz) / halfWidth);
+                }
                 if (proximity <= 0) continue;
                 conflicts++;
                 // Strong networks contribute more, while remote beacons barely affect the score.
