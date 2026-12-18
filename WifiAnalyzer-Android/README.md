@@ -7,6 +7,10 @@ Suite Android nativa para estudiar redes Wi-Fi próximas y diagnosticar una cone
 - El gráfico y la recomendación usan el centro real que informa Android, sin cambiar el canal primario que se muestra en la lista.
 - Se distinguen dos tramos de 80 MHz en redes 80+80 y se admite 320 MHz. Cuando Android no informa un centro utilizable, solo se representa el tramo primario conocido de 20 MHz.
 
+### APK 4.3 para instalar en paralelo
+
+[Descargar NetScope 4.3 Paralelo (APK)](https://raw.githubusercontent.com/soyunomas/pequenos-proyectos/main/WifiAnalyzer-Android/NetScope_v4.3_Paralelo.apk). Usa un identificador de aplicación distinto (`com.soyunomas.wifianalyzer.parallel43`): no sustituye la instalación estándar ni copia sus favoritos o ajustes. Es una edición puntual con una firma independiente, no un canal de futuras actualizaciones.
+
 ## NetScope 4.2 — interfaz grafito
 
 Rediseño de las nueve actividades: fondo oscuro, tarjetas con borde fino, acentos azul/cian, estados verde y ámbar, gráficos adaptados y navegación inferior fija con iconos vectoriales. El panel principal se desplaza completo. Se mantienen los diagnósticos, permisos y datos originales; no se añaden métricas simuladas. El mapa de cobertura conserva los colores RSSI y el plano importado.

@@ -1,0 +1,123 @@
+name: Publish NetScope 4.3 parallel APK
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/netscope-parallel.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: netscope-parallel-4-3
+  cancel-in-progress: false
+
+jobs:
+  build:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    outputs:
+      built: ${{ steps.sign.outputs.built }}
+    steps:
+      - uses: actions/checkout@v4
+      - name: Skip if the one-off APK was already published
+        id: existing
+        shell: bash
+        run: |
+          if [[ -f WifiAnalyzer-Android/NetScope_v4.3_Paralelo.apk ]]; then
+            echo "found=true" >> "$GITHUB_OUTPUT"
+          fi
+      - uses: actions/setup-java@v4
+        if: steps.existing.outputs.found != 'true'
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: gradle/actions/setup-gradle@v4
+        if: steps.existing.outputs.found != 'true'
+        with:
+          gradle-version: '8.9'
+      - name: Install Android SDK
+        if: steps.existing.outputs.found != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          SDK_ROOT="${ANDROID_HOME:-/usr/local/lib/android/sdk}"
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          SDKMANAGER="$(find "$SDK_ROOT/cmdline-tools" -path '*/bin/sdkmanager' -type f | head -n 1)"
+          test -n "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" 'platforms;android-35' 'build-tools;35.0.0'
+      - name: Update IEEE vendors (offline fallback)
+        if: steps.existing.outputs.found != 'true'
+        shell: bash
+        run: |
+          set -euo pipefail
+          if ! python3 WifiAnalyzer-Android/scripts/update_oui.py; then
+            echo "::warning::IEEE temporarily unavailable; reusing verified offline database from NetScope 2.3"
+            mkdir -p WifiAnalyzer-Android/app/src/main/assets
+            unzip -p WifiAnalyzer-Android/NetScope_v2.3.apk assets/oui.tsv > WifiAnalyzer-Android/app/src/main/assets/oui.tsv
+            test "$(wc -l < WifiAnalyzer-Android/app/src/main/assets/oui.tsv)" -gt 10000
+            head -n 1 WifiAnalyzer-Android/app/src/main/assets/oui.tsv
+          fi
+      - name: Test and compile the parallel variant
+        if: steps.existing.outputs.found != 'true'
+        working-directory: WifiAnalyzer-Android
+        run: gradle --no-daemon testDebugUnitTest assembleParallel
+      - name: Sign and verify the one-off parallel APK
+        if: steps.existing.outputs.found != 'true'
+        id: sign
+        shell: bash
+        run: |
+          set -euo pipefail
+          umask 077
+          signing_dir=$(mktemp -d "$RUNNER_TEMP/netscope-parallel-signing.XXXXXX")
+          trap 'rm -rf -- "$signing_dir"' EXIT
+          export PREVIEW_STORE_PASSWORD
+          PREVIEW_STORE_PASSWORD=$(openssl rand -hex 32)
+          echo "::add-mask::$PREVIEW_STORE_PASSWORD"
+          keytool -genkeypair -keystore "$signing_dir/parallel.p12" -storetype PKCS12 \
+            -storepass:env PREVIEW_STORE_PASSWORD -alias parallel43 -keyalg RSA -keysize 3072 \
+            -validity 10000 -dname 'CN=NetScope 4.3 Paralelo'
+          build_tools="$ANDROID_HOME/build-tools/35.0.0"
+          source=WifiAnalyzer-Android/app/build/outputs/apk/parallel/app-parallel-unsigned.apk
+          out="$RUNNER_TEMP/NetScope_v4.3_Paralelo.apk"
+          "$build_tools/apksigner" sign --ks "$signing_dir/parallel.p12" --ks-key-alias parallel43 \
+            --ks-pass env:PREVIEW_STORE_PASSWORD --out "$out" "$source"
+          bash WifiAnalyzer-Android/scripts/verify_parallel_apk.sh "$build_tools" "$out"
+          echo "built=true" >> "$GITHUB_OUTPUT"
+      - name: Upload verified parallel build
+        if: steps.sign.outputs.built == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: NetScope-v4.3-Paralelo
+          path: ${{ runner.temp }}/NetScope_v4.3_Paralelo.apk
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: github.ref == 'refs/heads/main' && needs.build.outputs.built == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: NetScope-v4.3-Paralelo
+          path: preview-out
+      - name: Publish direct APK without replacing any existing APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          apk=NetScope_v4.3_Paralelo.apk
+          target="WifiAnalyzer-Android/$apk"
+          test ! -e "$target"
+          cp "preview-out/$apk" "$target"
+          (cd WifiAnalyzer-Android && sha256sum "$apk" > NetScope_v4.3_Paralelo.sha256)
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -- "$target" WifiAnalyzer-Android/NetScope_v4.3_Paralelo.sha256
+          git commit -m 'Publish NetScope 4.3 parallel APK [skip ci]'
+          git push origin HEAD:refs/heads/main

@@ -14,6 +14,14 @@ android {
         versionName '4.3'
     }
 
+    buildTypes {
+        parallel {
+            initWith release
+            applicationIdSuffix '.parallel43'
+            versionNameSuffix '-parallel'
+        }
+    }
+
     compileOptions {
         sourceCompatibility JavaVersion.VERSION_17
         targetCompatibility JavaVersion.VERSION_17
