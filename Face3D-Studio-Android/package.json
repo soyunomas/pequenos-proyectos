@@ -1,0 +1,12 @@
+{
+  "name": "face3d-studio","private": true,
+  "dependencies": {
+    "@litertjs/core": "^2.6.0",
+    "esbuild": "^0.28.2",
+    "lucide": "^0.468.0",
+    "three": "^0.180.0"
+  },
+  "devDependencies": {
+    "prettier": "^3.10.3"
+  }
+}
